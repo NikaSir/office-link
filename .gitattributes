@@ -1,0 +1,4 @@
+# Preserve the bytes covered by the release checksums on every platform.
+* -text
+README.md text eol=lf
+.gitattributes text eol=lf
