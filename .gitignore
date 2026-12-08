@@ -1,0 +1,6 @@
+/.vs/
+/.venv/
+/build-windows/
+__pycache__/
+.DS_Store
+Thumbs.db
