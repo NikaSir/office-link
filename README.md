@@ -2,7 +2,7 @@
 
 Кнопка «Вставить ссылку 1С» вставляет в документ Word или письмо Outlook внешнюю ссылку `e1c://`, скопированную из 1С. Комплект поддерживает настольный Word для Windows x64 и macOS, а также классический Outlook для Windows x64.
 
-[Скачать установочный комплект 1.4.1](https://github.com/NikaSir/nikas-1c-office/releases/download/v1.4.1/NikaS_1C_Office_Setup_1.4.1_RU.zip)
+[Скачать стабильный комплект 1.4.1](https://github.com/NikaSir/nikas-1c-office/releases/download/v1.4.1/NikaS_1C_Office_Setup_1.4.1_RU.zip)
 
 ## Установка
 
@@ -29,6 +29,6 @@
 python3 Support/Mac/build-word-mac.py --check
 ```
 
-Файл [SHA256SUMS.txt](SHA256SUMS.txt) содержит контрольные суммы файлов установочного комплекта 1.4.1.
+Текущая версия исходного комплекта указана в [VERSION](VERSION). Файл [SHA256SUMS.txt](SHA256SUMS.txt) содержит контрольные суммы его файлов.
 
 [История версий](CHANGELOG.md) · [Порядок выпуска](docs/RELEASES.md)

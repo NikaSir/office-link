@@ -35,3 +35,14 @@ jobs:
           test -s "$output/NikaS-Word-Setup.exe"
           test -s "$output/NikaS-Outlook-Setup.exe"
 
+      - name: Package the verified installation kit
+        run: |
+          python3 Support/build-release.py "$RUNNER_TEMP/office-release"
+          sha256sum "$RUNNER_TEMP"/office-release/*.zip
+
+      - name: Upload the installation kit
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/office-release/*.zip
+          archive: false
+          if-no-files-found: error
