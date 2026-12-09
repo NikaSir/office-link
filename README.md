@@ -30,3 +30,5 @@ python3 Support/Mac/build-word-mac.py --check
 ```
 
 Файл [SHA256SUMS.txt](SHA256SUMS.txt) содержит контрольные суммы файлов установочного комплекта 1.4.1.
+
+[История версий](CHANGELOG.md) · [Порядок выпуска](docs/RELEASES.md)
