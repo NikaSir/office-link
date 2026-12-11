@@ -71,8 +71,13 @@ namespace NikaS.OfficeLinks
                 case "Microsoft.Outlook.Explorer": tab = "TabMail"; break;
                 default: return null;
             }
-            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\"><ribbon><tabs>" +
-                "<tab idMso=\"" + tab + "\"><group id=\"NikaSLinksGroup\" label=\"1С\">" +
+            // The Outlook Mail Ticker add-in uses the same qualified group on TabMail.
+            string group = ribbonId == "Microsoft.Outlook.Explorer"
+                ? "<group idQ=\"nikas:OutlookService\" label=\"Сервис\">"
+                : "<group id=\"NikaSLinksGroup\" label=\"1С\">";
+            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\" " +
+                "xmlns:nikas=\"urn:nikas:outlook:service\"><ribbon><tabs>" +
+                "<tab idMso=\"" + tab + "\">" + group +
                 "<button id=\"NikaSPaste1CLink\" label=\"Вставить ссылку 1С\" size=\"large\" " +
                 "screentip=\"Вставить ссылку 1С\" supertip=\"Скопируйте ссылку в 1С, поставьте курсор в текст письма и нажмите эту кнопку.\" " +
                 "imageMso=\"HyperlinkInsert\" onAction=\"Paste1CLink\"/>" +
