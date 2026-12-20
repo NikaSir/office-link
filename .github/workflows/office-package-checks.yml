@@ -46,3 +46,4 @@ jobs:
           path: ${{ runner.temp }}/office-release/*.zip
           archive: false
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
