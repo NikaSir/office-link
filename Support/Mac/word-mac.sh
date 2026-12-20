@@ -2,7 +2,9 @@
 set -eu
 support="$(cd "$(/usr/bin/dirname "$0")" && pwd -P)"
 name=NikaS_1C_Word.dotm
-src="$support/$name"
+src="$support/OfficeLink_Word.dotm"
+# The source checkout retains the original template; installed template name stays compatible.
+[ -f "$src" ] || src="$support/$name"
 release_hash='98de3c9ed0f0039f584b8bb8dc30c487c97c85573a6237668e09f24bbaf8493b'
 mode="${1:-}"
 fail(){ echo "$*" >&2; exit 1; }

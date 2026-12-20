@@ -36,10 +36,10 @@ outlook="$support/Outlook"
 "${compiler[@]}" "${compile_flags[@]}" -target:winexe -reference:System.Windows.Forms.dll \
     -win32res:"$stage/WordSetup.res" \
     -resource:"$stage/NikaS.WordLinks.dll,NikaS.WordLinks.dll" \
-    -out:"$stage/NikaS-Word-Setup.exe" "$word/WordSetup.cs"
+    -out:"$stage/OfficeLink_Word_Setup.exe" "$word/WordSetup.cs"
 "${compiler[@]}" "${compile_flags[@]}" -target:exe \
     -win32res:"$stage/OutlookSetup.res" \
     -resource:"$stage/NikaS.OfficeLinks.dll,NikaS.OfficeLinks.dll" \
-    -out:"$stage/NikaS-Outlook-Setup.exe" "$outlook/Setup.cs"
+    -out:"$stage/OfficeLink_Outlook_Setup.exe" "$outlook/Setup.cs"
 
-cp "$stage/NikaS-Word-Setup.exe" "$stage/NikaS-Outlook-Setup.exe" "$output/"
+cp "$stage/OfficeLink_Word_Setup.exe" "$stage/OfficeLink_Outlook_Setup.exe" "$output/"

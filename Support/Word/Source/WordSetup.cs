@@ -11,7 +11,9 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Кнопка 1С для Word — установка")]
+[assembly: AssemblyTitle("Office Link для Word — установка")]
+[assembly: AssemblyProduct("Office Link")]
+[assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.2.0")]
 
 internal static class WordSetup

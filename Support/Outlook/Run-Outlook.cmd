@@ -6,9 +6,9 @@ if /i "%~1"=="install" set "action=install"
 if /i "%~1"=="uninstall" set "action=remove"
 if not defined action goto invalidAction
 
-if not exist "%~dp0NikaS-Outlook-Setup.exe" goto noFiles
+if not exist "%~dp0OfficeLink_Outlook_Setup.exe" goto noFiles
 echo Outlook — проверка и выполнение выбранного действия.
-"%~dp0NikaS-Outlook-Setup.exe" "%action%"
+"%~dp0OfficeLink_Outlook_Setup.exe" "%action%"
 exit /b %errorlevel%
 
 :noFiles

@@ -7,7 +7,9 @@ using System.Windows.Forms;
 using NikaS.OfficeLinkText;
 using Microsoft.CSharp.RuntimeBinder;
 
-[assembly: AssemblyTitle("NikaS.OfficeLinks")]
+[assembly: AssemblyTitle("Office Link for Outlook")]
+[assembly: AssemblyProduct("Office Link")]
+[assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
 [assembly: ComVisible(false)]
