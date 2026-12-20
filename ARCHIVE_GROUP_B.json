@@ -1,0 +1,22 @@
+{
+  "schema": "nikas-branch-archive-v1",
+  "repository": "NikaSir/nikas-1c-office",
+  "created_date": "2026-12-20",
+  "group": "B",
+  "archive_branch": "archive/group-b-2026-12-20",
+  "warning": "Архив исходных Git-коммитов. Не сливать с main. Не удалять без независимого git bundle.",
+  "branches": [
+    {
+      "name": "codex/desktop-repository-maintenance",
+      "sha": "74c118c27fa089f4556dbdf23b8347fec64bf235",
+      "merged_pr": 2,
+      "squash_merge_sha": "d8c490e4b6b0f78fc2b996c0a61bc8d7b26c1bff"
+    },
+    {
+      "name": "codex/outlook-service-ribbon",
+      "sha": "b7cd7e3f6f86da5698cbe75461475abf7604ba2a",
+      "merged_pr": 6,
+      "squash_merge_sha": "ecbeebf87f7dde6c1b49b774ba97dff4198b3104"
+    }
+  ]
+}
