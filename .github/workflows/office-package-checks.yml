@@ -32,12 +32,16 @@ jobs:
         run: |
           output="$RUNNER_TEMP/office-windows-x64"
           ./Support/Build-Windows.sh "$output"
-          test -s "$output/NikaS-Word-Setup.exe"
-          test -s "$output/NikaS-Outlook-Setup.exe"
+          test -s "$output/OfficeLink_Word_Setup.exe"
+          test -s "$output/OfficeLink_Outlook_Setup.exe"
 
       - name: Package the verified installation kit
         run: |
-          python3 Support/build-release.py "$RUNNER_TEMP/office-release"
+          python3 Support/build-release.py "$RUNNER_TEMP/office-release" --windows-build "$RUNNER_TEMP/office-windows-x64"
+          mkdir "$RUNNER_TEMP/office-release-check"
+          unzip -q "$RUNNER_TEMP"/office-release/*.zip -d "$RUNNER_TEMP/office-release-check"
+          (cd "$RUNNER_TEMP/office-release-check" && sha256sum --check SHA256SUMS.txt)
+          test -z "$(find "$RUNNER_TEMP/office-release-check" -iname '*nikas*' -print)"
           test -s LICENSE
           unzip -p "$RUNNER_TEMP"/office-release/*.zip LICENSE | cmp LICENSE -
           sha256sum "$RUNNER_TEMP"/office-release/*.zip

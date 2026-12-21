@@ -11,6 +11,11 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
+[assembly: AssemblyTitle("Office Link для Outlook — установка")]
+[assembly: AssemblyProduct("Office Link")]
+[assembly: AssemblyCompany("Office Tools")]
+[assembly: AssemblyVersion("1.0.2.0")]
+
 internal static class Setup
 {
     const string Id = "{72C76ACA-46D4-48D3-B894-896BA7C21B77}";

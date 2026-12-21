@@ -6,7 +6,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using NikaS.OfficeLinkText;
 
-[assembly: AssemblyTitle("NikaS.WordLinks")]
+[assembly: AssemblyTitle("Office Link for Word")]
+[assembly: AssemblyProduct("Office Link")]
+[assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
 [assembly: ComVisible(false)]
