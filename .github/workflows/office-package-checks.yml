@@ -69,10 +69,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $zip = Get-ChildItem candidate -Filter '*.zip' -Recurse | Select-Object -First 1
-          if (!$zip) { throw 'Package missing' }
-          Expand-Archive $zip.FullName candidate/unpacked
+          $packageRoot = 'candidate'
+          if ($zip) { Expand-Archive $zip.FullName candidate/unpacked; $packageRoot = 'candidate/unpacked' }
+          if (!(Test-Path "$packageRoot/Support/Word/OfficeLink_Word_Setup.exe")) { throw 'Package contents missing' }
           foreach ($case in @(@('Word','NikaS.WordLinks'),@('Outlook','NikaS.OfficeLinks'))) {
-            $setup = (Resolve-Path "candidate/unpacked/Support/$($case[0])/OfficeLink_$($case[0])_Setup.exe").Path
+            $setup = (Resolve-Path "$packageRoot/Support/$($case[0])/OfficeLink_$($case[0])_Setup.exe").Path
             $asm = [Reflection.Assembly]::LoadFile($setup)
             $stream = $asm.GetManifestResourceStream($case[1]+'.dll')
             if (!$stream) { throw 'Embedded DLL missing' }
