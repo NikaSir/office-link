@@ -11,7 +11,8 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
     $source = (Resolve-Path (Join-Path $root $case[1])).ProviderPath
     $parser = (Resolve-Path (Join-Path $root "Support/Common/LinkParser.cs")).ProviderPath
     $helper = (Resolve-Path (Join-Path $root "Support/Unified/FileLinks.cs")).ProviderPath
-    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper
+    $modules = (Resolve-Path (Join-Path $root "Support/Unified/ModuleCommands.cs")).ProviderPath
+    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
@@ -19,11 +20,17 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
     $prog = $connect.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
     if ($prog -ne "OfficeTools.Addin.$hostName") { throw 'Unexpected COM identity' }
     $instance = [Activator]::CreateInstance($connect)
-    $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose') }
+    $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose','Microsoft.Outlook.Mail.Read') }
     foreach ($id in $ids) {
         [xml]$xml = $instance.GetCustomUI($id)
         $buttons = @($xml.SelectNodes("//*[local-name()='button']"))
-        if ($buttons.Count -ne 3) { throw 'Unexpected command count' }
+        $expected = switch ($id) {
+            'Microsoft.Word.Document' { @('Paste1CLink','PasteFileLink','PasteFolderLink') }
+            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda') }
+            'Microsoft.Outlook.Mail.Compose' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenAgenda') }
+            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda') }
+        }
+        if ((($buttons | ForEach-Object { $_.onAction }) -join ',') -ne ($expected -join ',')) { throw 'Unexpected commands' }
         foreach ($b in $buttons) { if (!$connect.GetMethod($b.onAction)) { throw 'Missing callback' } }
     }
     if ($instance.GetCustomUI('unsupported')) { throw 'Unexpected unsupported ribbon' }

@@ -54,13 +54,23 @@ namespace OfficeTools.Unified
 
         internal static string Ribbon(string host)
         {
-            if (host != "Microsoft.Outlook.Mail.Compose" && host != "Microsoft.Outlook.Explorer" && host != "Microsoft.Word.Document") return null;
-            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\"><ribbon><tabs>" +
-                "<tab id=\"OfficeToolsTab\" label=\"Office Tools\"><group id=\"OfficeToolsLinks\" label=\"Ссылки\">" +
+            bool word = host == "Microsoft.Word.Document";
+            bool compose = host == "Microsoft.Outlook.Mail.Compose";
+            bool explorer = host == "Microsoft.Outlook.Explorer";
+            bool read = host == "Microsoft.Outlook.Mail.Read";
+            if (!word && !compose && !explorer && !read) return null;
+            string links = "<group id=\"OfficeToolsLinks\" label=\"Ссылки\">" +
                 "<button id=\"OfficeTools1C\" label=\"Вставить ссылку 1С\" imageMso=\"HyperlinkInsert\" size=\"large\" onAction=\"Paste1CLink\"/>" +
                 "<button id=\"OfficeToolsFile\" label=\"Ссылка на файл\" imageMso=\"FileOpen\" size=\"large\" onAction=\"PasteFileLink\"/>" +
                 "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" imageMso=\"FileOpen\" size=\"large\" onAction=\"PasteFolderLink\"/>" +
-                "</group></tab></tabs></ribbon></customUI>";
+                "</group>";
+            string modules = "<group id=\"OfficeToolsModules\" label=\"Office Tools\">" +
+                (explorer || read ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" imageMso=\"ArrangeByConversation\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
+                "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" imageMso=\"CalendarViewDay\" size=\"large\" onAction=\"OpenAgenda\"/>" +
+                "</group>";
+            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\"><ribbon><tabs>" +
+                "<tab id=\"OfficeToolsTab\" label=\"Office Tools\">" + (read ? "" : links) +
+                (word ? "" : modules) + "</tab></tabs></ribbon></customUI>";
         }
 
         internal static void Check()

@@ -66,6 +66,8 @@ namespace NikaS.OfficeLinks
 #if OFFICE_TOOLS_ADDIN
         [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(4)] void ShowConversation([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(5)] void OpenAgenda([MarshalAs(UnmanagedType.IDispatch)] object control);
 #endif
     }
 
@@ -92,7 +94,7 @@ namespace NikaS.OfficeLinks
         public string GetCustomUI(string ribbonId)
         {
 #if OFFICE_TOOLS_ADDIN
-            if (ribbonId != "Microsoft.Outlook.Mail.Compose" && ribbonId != "Microsoft.Outlook.Explorer") return null;
+            if (ribbonId != "Microsoft.Outlook.Mail.Compose" && ribbonId != "Microsoft.Outlook.Explorer" && ribbonId != "Microsoft.Outlook.Mail.Read") return null;
             return OfficeTools.Unified.FileLinks.Ribbon(ribbonId);
 #else
             string tab;
@@ -120,6 +122,72 @@ namespace NikaS.OfficeLinks
 #if OFFICE_TOOLS_ADDIN
         public void PasteFileLink(object control) { InsertLink(control, 1); }
         public void PasteFolderLink(object control) { InsertLink(control, 2); }
+
+        public void OpenAgenda(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null || !Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Откройте активное окно Outlook.");
+                OfficeTools.Unified.ModuleCommands.OpenAgenda();
+            }
+            catch (InputError ex) { NotifyModule("Календарь", ex.Message); }
+            catch (Exception) { NotifyModule("Календарь", "Не удалось открыть Agenda. Проверьте согласованный комплект Office Tools и Runtime."); }
+            finally { working = false; }
+        }
+
+        public void ShowConversation(object control)
+        {
+            if (working) return;
+            working = true;
+            object window = null, selection = null, item = null, folder = null;
+            try
+            {
+                if (!OfficeTools.Unified.ModuleCommands.TreeEnabled())
+                    throw new InputError("Дерево переписки пока экспериментальное. Требуется согласованный режим испытаний Mail Ticker.");
+                if (host == null || control == null)
+                    throw new InputError("Выберите письмо или встречу в Outlook.");
+                window = ((dynamic)control).Context;
+                if (!Same(window, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Выберите письмо в активном окне Outlook.");
+                int kind = (int)((dynamic)window).Class;
+                if (kind == 34)
+                {
+                    selection = ((dynamic)window).Selection;
+                    if (selection == null || (int)((dynamic)selection).Count != 1)
+                        throw new InputError("Выделите одно письмо или встречу Outlook.");
+                    item = ((dynamic)selection)[1];
+                }
+                else if (kind == 35) item = ((dynamic)window).CurrentItem;
+                if (item == null || !OfficeTools.Unified.ModuleCommands.IsConversationItem(
+                    (int)((dynamic)item).Class, (string)((dynamic)item).MessageClass))
+                    throw new InputError("Выберите сохранённое письмо или встречу Outlook.");
+                string entry = ((dynamic)item).EntryID;
+                folder = ((dynamic)item).Parent;
+                string store = folder == null ? null : ((dynamic)folder).StoreID;
+                OfficeTools.Unified.ModuleCommands.OpenTree(entry, store);
+            }
+            catch (InputError ex) { NotifyModule("Дерево переписки", ex.Message); }
+            catch (Exception) { NotifyModule("Дерево переписки", "Не удалось открыть переписку. Проверьте согласованный комплект Mail Ticker и выбранное письмо."); }
+            finally
+            {
+                try { ReleaseModuleObject(folder); ReleaseModuleObject(item); ReleaseModuleObject(selection); ReleaseModuleObject(window); }
+                finally { working = false; }
+            }
+        }
+
+        private static void ReleaseModuleObject(object value)
+        {
+            if (value != null && Marshal.IsComObject(value))
+                try { Marshal.ReleaseComObject(value); } catch (InvalidComObjectException) { }
+        }
+
+        private static void NotifyModule(string caption, string message)
+        {
+            MessageBox.Show(message, "Office Tools — " + caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
 #endif
         private void InsertLink(object control, int kind)
         {
@@ -326,6 +394,7 @@ namespace NikaS.OfficeLinks
             LinkParser.Check();
 #if OFFICE_TOOLS_ADDIN
             OfficeTools.Unified.FileLinks.Check();
+            OfficeTools.Unified.ModuleCommands.Check();
 #endif
         }
     }
