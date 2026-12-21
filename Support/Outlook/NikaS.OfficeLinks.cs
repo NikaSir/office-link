@@ -66,6 +66,9 @@ namespace NikaS.OfficeLinks
 #if OFFICE_TOOLS_ADDIN
         [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_SETTINGS
+        [DispId(6)] void OpenSettings([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
         [DispId(4)] void ShowConversation([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(5)] void OpenAgenda([MarshalAs(UnmanagedType.IDispatch)] object control);
 #endif
@@ -122,6 +125,22 @@ namespace NikaS.OfficeLinks
 #if OFFICE_TOOLS_ADDIN
         public void PasteFileLink(object control) { InsertLink(control, 1); }
         public void PasteFolderLink(object control) { InsertLink(control, 2); }
+#if OFFICE_TOOLS_SETTINGS
+        public void OpenSettings(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null) throw new InputError("Откройте активное окно Office.");
+                if (!Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Откройте активное окно Office.");
+                OfficeTools.Unified.ModuleCommands.OpenSettings();
+            }
+            catch (Exception) { MessageBox.Show("Не удалось открыть настройки. Проверьте согласованный комплект Office Tools.", "Office Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { working = false; }
+        }
+#endif
 
         public void OpenAgenda(object control)
         {
@@ -131,6 +150,7 @@ namespace NikaS.OfficeLinks
             {
                 if (host == null || control == null || !Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow()))
                     throw new InputError("Откройте активное окно Outlook.");
+                OfficeTools.Unified.AddinSettings.Require("agenda");
                 OfficeTools.Unified.ModuleCommands.OpenAgenda();
             }
             catch (InputError ex) { NotifyModule("Календарь", ex.Message); }
@@ -167,6 +187,7 @@ namespace NikaS.OfficeLinks
                 string entry = ((dynamic)item).EntryID;
                 folder = ((dynamic)item).Parent;
                 string store = folder == null ? null : ((dynamic)folder).StoreID;
+                OfficeTools.Unified.AddinSettings.Require("tree");
                 OfficeTools.Unified.ModuleCommands.OpenTree(entry, store);
             }
             catch (InputError ex) { NotifyModule("Дерево переписки", ex.Message); }
@@ -204,6 +225,7 @@ namespace NikaS.OfficeLinks
                 Target first = Locate(window, ref stage);
                 Link link;
 #if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.AddinSettings.Require(kind == 0 ? "outlook1c" : "outlookFiles");
                 if (kind != 0)
                 {
                     stage = "Выбор файла или папки";

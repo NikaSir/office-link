@@ -65,6 +65,9 @@ namespace NikaS.WordLinks
 #if OFFICE_TOOLS_ADDIN
         [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_SETTINGS
+        [DispId(6)] void OpenSettings([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
 #endif
     }
 
@@ -109,6 +112,22 @@ namespace NikaS.WordLinks
 #if OFFICE_TOOLS_ADDIN
         public void PasteFileLink(object control) { InsertLink(control, 1); }
         public void PasteFolderLink(object control) { InsertLink(control, 2); }
+#if OFFICE_TOOLS_SETTINGS
+        public void OpenSettings(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null) throw new InputError("Откройте активное окно Office.");
+                if (!Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow))
+                    throw new InputError("Откройте активное окно Office.");
+                OfficeTools.Unified.ModuleCommands.OpenSettings();
+            }
+            catch (Exception) { MessageBox.Show("Не удалось открыть настройки. Проверьте согласованный комплект Office Tools.", "Office Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { working = false; }
+        }
+#endif
 #endif
         private void InsertLink(object control, int kind)
         {
@@ -127,6 +146,7 @@ namespace NikaS.WordLinks
                 Target first = Locate(window, ref stage);
                 Link link;
 #if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.AddinSettings.Require(kind == 0 ? "word1c" : "wordFiles");
                 if (kind != 0)
                 {
                     stage = "Выбор файла или папки";

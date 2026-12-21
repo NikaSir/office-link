@@ -40,7 +40,7 @@ jobs:
         run: |
           for host in Word Outlook; do
             if [ "$host" = Word ]; then source=Support/Word/Source/NikaS.WordLinks.cs; else source=Support/Outlook/NikaS.OfficeLinks.cs; fi
-            mcs -sdk:4.5 -langversion:4 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN -r:System.Windows.Forms.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs
+            mcs -sdk:4.5 -langversion:4 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN -r:System.Windows.Forms.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs Support/Unified/AddinSettings.cs
           done
 
       - name: Package the verified installation kit
@@ -101,3 +101,10 @@ jobs:
       - name: Compile and test unified add-in without registration
         shell: powershell
         run: ./Support/Unified/Check-Windows.ps1
+
+      - name: Save settings visual check
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: ${{ runner.temp }}/office-tools-addin-candidate/Settings-Outlook.png
+          if-no-files-found: error
+          retention-days: 7
