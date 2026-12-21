@@ -1,0 +1,22 @@
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path "$PSScriptRoot/../..").ProviderPath
+$out=Join-Path $env:RUNNER_TEMP 'office-tools-addin-candidate'
+$csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+$refs="${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8"
+$references=@('mscorlib','System','System.Core') | ForEach-Object { "/reference:$refs/$_.dll" }
+$resources=@('OfficeTools.Addin.Word.dll','OfficeTools.Addin.Outlook.dll','OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config') | ForEach-Object { "/resource:$out/$_,$_" }
+$setup=Join-Path $out 'OfficeToolsAddinSetup.exe'
+& $csc /noconfig /nologo /target:exe /platform:x64 /langversion:4 /nostdlib+ /utf8output /codepage:65001 "/out:$setup" @references @resources "$PSScriptRoot/Install-Windows.cs"
+if($LASTEXITCODE -ne 0){throw 'Setup build failed'}
+& $setup self-test
+if($LASTEXITCODE -ne 0){throw 'Migration tests failed'}
+$package=Join-Path $env:RUNNER_TEMP 'unified-setup-package'
+New-Item $package -ItemType Directory -Force | Out-Null
+Copy-Item $setup $package
+Copy-Item "$root/LICENSE" $package
+Copy-Item "$PSScriptRoot/SETUP-TEST.md" $package
+$hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  OfficeToolsAddinSetup.exe" | Set-Content "$package/SHA256SUMS.txt" -Encoding ASCII
+$zip=Join-Path $env:RUNNER_TEMP 'OfficeToolsAddin_1.0.0-beta001_win-x64_test.zip'
+Compress-Archive -Path "$package/*" -DestinationPath $zip -Force
+Write-Host "Installer SHA256: $hash"

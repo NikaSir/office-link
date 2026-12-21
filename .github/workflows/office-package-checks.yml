@@ -102,6 +102,18 @@ jobs:
         shell: powershell
         run: ./Support/Unified/Check-Windows.ps1
 
+      - name: Build and verify transactional setup
+        shell: powershell
+        run: ./Support/Unified/Build-Installer.ps1
+
+      - name: Upload beta setup package
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: ${{ runner.temp }}/OfficeToolsAddin_1.0.0-beta001_win-x64_test.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Save settings visual check
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:

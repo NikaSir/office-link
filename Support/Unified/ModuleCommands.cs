@@ -86,7 +86,7 @@ namespace OfficeTools.Unified
         {
             string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (String.IsNullOrEmpty(documents)) throw new InputError("Системная папка «Документы» недоступна.");
-            Start(Path.Combine(documents,"Office Tools","Extensions","Settings"),"OfficeToolsAddinSettings.exe","",new[]{
+            Start(Path.Combine(documents,"Office Tools","Extensions","Settings",SettingsCandidatePin.Executable+"-"+SettingsCandidatePin.Configuration),"OfficeToolsAddinSettings.exe","",new[]{
                 new[]{"OfficeToolsAddinSettings.exe",SettingsCandidatePin.Executable},
                 new[]{"OfficeToolsAddinSettings.exe.config",SettingsCandidatePin.Configuration}
             });
