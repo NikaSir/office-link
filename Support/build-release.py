@@ -16,7 +16,7 @@ RUNTIME_FILES = (
     "Install-Word-Windows.cmd", "Remove/Remove-Outlook-Windows.cmd",
     "Remove/Remove-Word-Mac.command", "Remove/Remove-Word-Windows.cmd",
     "Support/Mac/word-mac.sh", "Support/Outlook/Run-Outlook.cmd",
-    "Support/Word/Run-Word.cmd", "Support/Run-Windows.cmd", "Инструкция.txt", "VERSION",
+    "Support/Word/Run-Word.cmd", "Support/Run-Windows.cmd", "Инструкция.txt", "VERSION", "LICENSE",
 )
 INSTALLERS = (
     ("OfficeLink_Outlook_Setup.exe", "Support/Outlook"),
