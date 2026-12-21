@@ -39,6 +39,7 @@ internal static class Setup
     {
         try {
             Console.OutputEncoding = new UTF8Encoding(false);
+            if (args.Length == 2 && args[0] == "/verify-component") { VerifyRegisteredComponent(args[1]); return 0; }
             if (args.Length != 1 || (args[0] != "install" && args[0] != "remove"))
                 throw new Exception("Запустите нужный CMD из распакованной папки комплекта.");
             bool remove = args[0] == "remove";
@@ -176,6 +177,35 @@ internal static class Setup
         using (var key = User.OpenSubKey(ComKey + @"\InprocServer32"))
             return key != null && String.Equals(new Uri(dll).AbsoluteUri, key.GetValue("CodeBase") as string,
                 StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void VerifyRegisteredComponent(string dll) {
+        string directory = Path.GetDirectoryName(Path.GetFullPath(dll));
+        if (!String.Equals(Path.GetDirectoryName(directory), Data, StringComparison.OrdinalIgnoreCase) ||
+            !BuildDirectory.IsMatch(Path.GetFileName(directory)) || !String.Equals(Path.GetFileName(dll), DllName, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Недопустимый путь компонента Outlook.");
+        string hash;
+        using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(DllName)) hash = Hash(payload);
+        if (!HasDataDirectory()) throw new IOException("Папка Outlook отсутствует.");
+        VerifyFiles(directory, hash);
+        if (!HasRegisteredPath(dll)) throw new IOException("COM указывает на другую сборку Outlook.");
+        CheckClass(dll);
+    }
+
+    static void CheckClassInWorker(string dll) {
+        var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "/verify-component \"" + dll + "\"") {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, CreateNoWindow = true
+        };
+        using (var worker = Process.Start(start)) {
+            var stdout = worker.StandardOutput.ReadToEndAsync();
+            var stderr = worker.StandardError.ReadToEndAsync();
+            if (!worker.WaitForExit(30000)) {
+                try { worker.Kill(); worker.WaitForExit(5000); } catch (InvalidOperationException) { }
+                throw new TimeoutException("Проверка надстройки Outlook не завершилась за 30 секунд.");
+            }
+            if (worker.ExitCode != 0) throw new IOException("Проверка надстройки Outlook завершилась с ошибкой. " + stderr.Result.Trim());
+        }
     }
 
     static void CheckClass(string dll) {
@@ -361,7 +391,7 @@ internal static class Setup
                 dll = EnsureBuild(out created);
                 RequireClosed("OUTLOOK");
                 touched.Add(ComKey); touched.Add(ProgKey); RegisterClass(dll);
-                CheckClass(dll);
+                CheckClassInWorker(dll);
                 touched.Add(AddinKey);
                 using (var k = Owned(AddinKey)) {
                     k.SetValue("FriendlyName", "NikaS — Ссылки 1С");
