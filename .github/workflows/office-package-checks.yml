@@ -38,6 +38,8 @@ jobs:
       - name: Package the verified installation kit
         run: |
           python3 Support/build-release.py "$RUNNER_TEMP/office-release"
+          test -s LICENSE
+          unzip -p "$RUNNER_TEMP"/office-release/*.zip LICENSE | cmp LICENSE -
           sha256sum "$RUNNER_TEMP"/office-release/*.zip
 
       - name: Upload the installation kit

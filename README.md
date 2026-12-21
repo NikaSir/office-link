@@ -32,3 +32,5 @@ python3 Support/Mac/build-word-mac.py --check
 Текущая версия исходного комплекта указана в [VERSION](VERSION). Файл [SHA256SUMS.txt](SHA256SUMS.txt) содержит контрольные суммы его файлов.
 
 [История версий](CHANGELOG.md) · [Порядок выпуска](docs/RELEASES.md)
+
+[Лицензия MIT](LICENSE) применяется к собственному коду Office Link.
