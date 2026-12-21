@@ -26,10 +26,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binutils-mingw-w64-x86-64 cpp libmono-system-windows-forms4.0-cil mono-mcs
+            binutils-mingw-w64-x86-64 cpp libmono-system-windows-forms4.0-cil mono-devel
 
       - name: Build the Word and Outlook Windows x64 installers
         run: |
+          test -s /usr/lib/mono/4.5-api/mscorlib.dll
           output="$RUNNER_TEMP/office-windows-x64"
           ./Support/Build-Windows.sh "$output"
           test -s "$output/OfficeLink_Word_Setup.exe"
@@ -53,3 +54,32 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
+
+  framework:
+    needs: packages
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: OfficeLink_1.4.3_win-x64-macos_Setup.zip
+          path: candidate
+      - name: Check packaged add-ins on Windows .NET Framework
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem candidate -Filter '*.zip' -Recurse | Select-Object -First 1
+          $packageRoot = 'candidate'
+          if ($zip) { Expand-Archive $zip.FullName candidate/unpacked; $packageRoot = 'candidate/unpacked' }
+          if (!(Test-Path "$packageRoot/Support/Word/OfficeLink_Word_Setup.exe")) { throw 'Package contents missing' }
+          foreach ($case in @(@('Word','NikaS.WordLinks'),@('Outlook','NikaS.OfficeLinks'))) {
+            $setup = (Resolve-Path "$packageRoot/Support/$($case[0])/OfficeLink_$($case[0])_Setup.exe").Path
+            $asm = [Reflection.Assembly]::LoadFile($setup)
+            $stream = $asm.GetManifestResourceStream($case[1]+'.dll')
+            if (!$stream) { throw 'Embedded DLL missing' }
+            $memory = New-Object IO.MemoryStream
+            try { $stream.CopyTo($memory); $dll = [Reflection.Assembly]::Load($memory.ToArray()) }
+            finally { $stream.Dispose(); $memory.Dispose() }
+            $dll.GetType($case[1]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
+            Write-Host "Packaged parser passed on .NET Framework: $($case[0])"
+          }

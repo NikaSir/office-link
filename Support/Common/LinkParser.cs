@@ -69,19 +69,19 @@ namespace NikaS.OfficeLinkText
 
         private static string ReadCaption(string prefix)
         {
-            string caption = prefix.Replace("\r\n", "\n").Replace('\r', '\n').Trim(' ');
+            string caption = prefix.Replace("\r\n", "\n").Replace('\r', '\n').Trim(new char[] { ' ' });
             int split = caption.IndexOf('\n');
             if (split >= 0)
             {
                 if (split != caption.Length - 1)
                     throw new InputError("Скопируйте одну строку названия и одну строку с адресом.");
-                caption = caption.Substring(0, split).Trim(' ');
+                caption = caption.Substring(0, split).Trim(new char[] { ' ' });
             }
             else if (!caption.EndsWith(":", StringComparison.Ordinal))
                 throw new InputError("Между названием и адресом поставьте двоеточие или перевод строки.");
 
             if (caption.EndsWith(":", StringComparison.Ordinal))
-                caption = caption.Substring(0, caption.Length - 1).Trim(' ');
+                caption = caption.Substring(0, caption.Length - 1).Trim(new char[] { ' ' });
             if (caption.Length == 0)
                 throw new InputError("В скопированном тексте есть пустая подпись.");
 

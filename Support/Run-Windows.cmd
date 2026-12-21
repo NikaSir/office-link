@@ -6,7 +6,7 @@ set "operation=Установка"
 if /i "%action%"=="uninstall" set "operation=Удаление"
 if /i not "%target%"=="menu" goto begin
 
-echo Ссылки 1С для Microsoft Office x64. Комплект 1.4.2.
+echo Ссылки 1С для Microsoft Office x64. Комплект 1.4.3.
 echo Сохраните документы и черновики. Закройте выбранные приложения.
 echo(
 echo   1. Word
@@ -105,7 +105,7 @@ call :%worker%
 exit /b %errorlevel%
 
 :header
-echo Ссылки 1С для Microsoft Office x64. Комплект 1.4.2.
+echo Ссылки 1С для Microsoft Office x64. Комплект 1.4.3.
 echo %operation%. %DATE% %TIME%
 exit /b 0
 
