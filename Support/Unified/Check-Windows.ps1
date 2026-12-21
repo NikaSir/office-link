@@ -11,7 +11,7 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
     $source = (Resolve-Path (Join-Path $root $case[1])).ProviderPath
     $parser = (Resolve-Path (Join-Path $root "Support/Common/LinkParser.cs")).ProviderPath
     $helper = (Resolve-Path (Join-Path $root "Support/Unified/FileLinks.cs")).ProviderPath
-    & $csc /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper
+    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
