@@ -1,0 +1,28 @@
+$ErrorActionPreference = 'Stop'
+# Compile-only candidate, no COM or registry changes.
+$root = (Resolve-Path "$PSScriptRoot/../..").Path
+$out = Join-Path $env:RUNNER_TEMP 'office-tools-addin-candidate'
+New-Item $out -ItemType Directory -Force | Out-Null
+$csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+$refs = "${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8"
+foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.WordLinks'),@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.OfficeLinks'))) {
+    $hostName = $case[0]
+    $dll = Join-Path $out "OfficeTools.Addin.$hostName.dll"
+    & $csc /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" "$root/$($case[1])" "$root/Support/Common/LinkParser.cs" "$root/Support/Unified/FileLinks.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
+    $asm = [Reflection.Assembly]::LoadFile($dll)
+    $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
+    $connect = $asm.GetType($case[2]+'.Connect',$true)
+    $prog = $connect.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
+    if ($prog -ne "OfficeTools.Addin.$hostName") { throw 'Unexpected COM identity' }
+    $instance = [Activator]::CreateInstance($connect)
+    $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose') }
+    foreach ($id in $ids) {
+        [xml]$xml = $instance.GetCustomUI($id)
+        $buttons = @($xml.SelectNodes("//*[local-name()='button']"))
+        if ($buttons.Count -ne 3) { throw 'Unexpected command count' }
+        foreach ($b in $buttons) { if (!$connect.GetMethod($b.onAction)) { throw 'Missing callback' } }
+    }
+    if ($instance.GetCustomUI('unsupported')) { throw 'Unexpected unsupported ribbon' }
+    Write-Host "Candidate checks passed: $hostName"
+}

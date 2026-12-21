@@ -7,11 +7,21 @@ using System.Windows.Forms;
 using NikaS.OfficeLinkText;
 using Microsoft.CSharp.RuntimeBinder;
 
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyTitle("Office Tools Add-in for Outlook")]
+[assembly: AssemblyProduct("Office Tools Add-in")]
+#else
 [assembly: AssemblyTitle("Office Link for Outlook")]
 [assembly: AssemblyProduct("Office Link")]
+#endif
 [assembly: AssemblyCompany("Office Tools")]
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+#else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
+#endif
 [assembly: ComVisible(false)]
 
 namespace NikaS.OfficeLinks
@@ -43,16 +53,31 @@ namespace NikaS.OfficeLinks
         string GetCustomUI([MarshalAs(UnmanagedType.BStr)] string ribbonId);
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("9C895800-E829-4298-9D87-34B82D2FBDA8"),
+     InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#else
     [ComVisible(true), Guid("1329A264-46DF-433E-A371-162330905E4B"),
      InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#endif
     public interface INikaSRibbonCallbacks
     {
         [DispId(1)] void Paste1CLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_ADDIN
+        [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("6C1AE129-55C6-46DA-95D2-41DC4AED5360"),
+     ProgId("OfficeTools.Addin.Outlook"), ClassInterface(ClassInterfaceType.None),
+     ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#else
     [ComVisible(true), Guid("72C76ACA-46D4-48D3-B894-896BA7C21B77"),
      ProgId("NikaS.OfficeLinks"), ClassInterface(ClassInterfaceType.None),
      ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#endif
     public sealed class Connect : INikaSRibbonCallbacks, IDTExtensibility2, IRibbonExtensibility
     {
         private object host;
@@ -66,6 +91,10 @@ namespace NikaS.OfficeLinks
 
         public string GetCustomUI(string ribbonId)
         {
+#if OFFICE_TOOLS_ADDIN
+            if (ribbonId != "Microsoft.Outlook.Mail.Compose" && ribbonId != "Microsoft.Outlook.Explorer") return null;
+            return OfficeTools.Unified.FileLinks.Ribbon(ribbonId);
+#else
             string tab;
             switch (ribbonId)
             {
@@ -84,9 +113,15 @@ namespace NikaS.OfficeLinks
                 "screentip=\"Вставить ссылку 1С\" supertip=\"Скопируйте ссылку в 1С, поставьте курсор в текст письма и нажмите эту кнопку.\" " +
                 "imageMso=\"HyperlinkInsert\" onAction=\"Paste1CLink\"/>" +
                 "</group></tab></tabs></ribbon></customUI>";
+#endif
         }
 
-        public void Paste1CLink(object control)
+        public void Paste1CLink(object control) { InsertLink(control, 0); }
+#if OFFICE_TOOLS_ADDIN
+        public void PasteFileLink(object control) { InsertLink(control, 1); }
+        public void PasteFolderLink(object control) { InsertLink(control, 2); }
+#endif
+        private void InsertLink(object control, int kind)
         {
             if (working) return;
             working = true;
@@ -99,10 +134,22 @@ namespace NikaS.OfficeLinks
                 object window = button.Context;
                 if (window == null) throw new InputError("Откройте черновик и нажмите кнопку на вкладке «Сообщение».");
                 Target first = Locate(window, ref stage);
+                Link link;
+#if OFFICE_TOOLS_ADDIN
+                if (kind != 0)
+                {
+                    stage = "Выбор файла или папки";
+                    link = OfficeTools.Unified.FileLinks.Choose(kind == 2, null);
+                    if (link == null) return;
+                }
+                else
+#endif
+                {
                 stage = "Чтение буфера обмена";
                 IDataObject data = Clipboard.GetDataObject();
                 string text = data == null ? null : data.GetData(DataFormats.UnicodeText, false) as string;
-                Link link = LinkParser.Parse(text);
+                link = LinkParser.Parse(text);
+                }
 
                 // The OLE clipboard can pump messages. Recheck the same window, draft and cursor.
                 Target target = Locate(window, ref stage);
@@ -275,6 +322,11 @@ namespace NikaS.OfficeLinks
     [ComVisible(false)]
     public static class Checks
     {
-        public static void Run() { LinkParser.Check(); }
+        public static void Run() {
+            LinkParser.Check();
+#if OFFICE_TOOLS_ADDIN
+            OfficeTools.Unified.FileLinks.Check();
+#endif
+        }
     }
 }

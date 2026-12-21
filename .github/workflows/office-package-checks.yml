@@ -36,6 +36,13 @@ jobs:
           test -s "$output/OfficeLink_Word_Setup.exe"
           test -s "$output/OfficeLink_Outlook_Setup.exe"
 
+      - name: Compile isolated Office Tools Add-in candidate against 4.5 API
+        run: |
+          for host in Word Outlook; do
+            if [ "$host" = Word ]; then source=Support/Word/Source/NikaS.WordLinks.cs; else source=Support/Outlook/NikaS.OfficeLinks.cs; fi
+            mcs -sdk:4.5 -langversion:4 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN -r:System.Windows.Forms.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs
+          done
+
       - name: Package the verified installation kit
         run: |
           python3 Support/build-release.py "$RUNNER_TEMP/office-release" --windows-build "$RUNNER_TEMP/office-windows-x64"
@@ -83,3 +90,14 @@ jobs:
             $dll.GetType($case[1]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
             Write-Host "Packaged parser passed on .NET Framework: $($case[0])"
           }
+
+  unified-candidate:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compile and test unified add-in without registration
+        shell: powershell
+        run: ./Support/Unified/Check-Windows.ps1
