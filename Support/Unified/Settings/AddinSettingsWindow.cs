@@ -83,7 +83,7 @@ namespace OfficeTools
             }
             catch(Exception ex)
             {
-                if(args.Length>0){Console.Error.WriteLine(ex);Environment.ExitCode=1;return;}
+                if(args.Length>0){if(args.Length==2&&args[0]=="--ui-check")File.WriteAllText(args[1]+".error.txt",ex.ToString());Console.Error.WriteLine(ex);Environment.ExitCode=1;return;}
                 MessageBox.Show("Не удалось открыть настройки. Проверьте конфигурацию Office Tools.\n"+ex.Message,
                     "Office Tools",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             }
@@ -174,6 +174,8 @@ namespace OfficeTools
         }
         void ApplyColors(Control c,bool styled,bool dark)
         {
+            // The approved NikaSWindow owns all caption colors and z-order.
+            if(c.Name=="NikaSHeader"||c.Name=="NikaSHeaderUnderlay")return;
             if(!(c is NikaSSettingsTabStrip))
             {
                 c.BackColor=styled?(dark?DarkColors.Surface:NikaSColors.Surface):SystemColors.Control;
@@ -188,7 +190,8 @@ namespace OfficeTools
         void FitWorkArea()
         {
             Rectangle area=Screen.FromControl(this).WorkingArea;
-            MinimumSize=new Size(Math.Min(MinimumSize.Width,area.Width),Math.Min(MinimumSize.Height,area.Height));
+            if(area.IsEmpty)return;
+            MinimumSize=new Size(Math.Min((int)Math.Round(570*DeviceDpi/96f),area.Width),Math.Min((int)Math.Round(410*DeviceDpi/96f),area.Height));
             Bounds=new Rectangle(Math.Max(area.Left,Math.Min(Left,area.Right-Math.Min(Width,area.Width))),
                 Math.Max(area.Top,Math.Min(Top,area.Bottom-Math.Min(Height,area.Height))),Math.Min(Width,area.Width),Math.Min(Height,area.Height));
         }
@@ -199,9 +202,29 @@ namespace OfficeTools
             pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
             if(Draft().Outlook1C||Draft().WordFiles||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
             theme.SelectedIndex=1;pages.SelectedIndex=1;Application.DoEvents();
-            using(var bitmap=new Bitmap(Width,Height)){DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));bitmap.Save(output);}
+            var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
+            if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");
+            using(var bitmap=new Bitmap(Width,Height)){
+                bool live=false;
+                try{
+                    Activate();Application.DoEvents();Thread.Sleep(120);Application.DoEvents();
+                    using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(Location,Point.Empty,bitmap.Size);
+                    var colors=new System.Collections.Generic.HashSet<int>();for(int y=0;y<bitmap.Height;y+=5)for(int x=0;x<bitmap.Width;x+=5)colors.Add(bitmap.GetPixel(x,y).ToArgb());
+                    live=colors.Count>16;
+                }catch(System.ComponentModel.Win32Exception){}
+                if(!live)DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));
+                if(live&&!SystemInformation.HighContrast){
+                    int x=Math.Max(2,(int)Math.Round(3*DeviceDpi/96f)),y=Math.Max(4,(int)Math.Round(25*DeviceDpi/96f));
+                    Color expected=Color.FromArgb(255,233,168);
+                    if(!Near(bitmap.GetPixel(x,y),expected)||!Near(bitmap.GetPixel(bitmap.Width-1-x,y),expected))throw new Exception("Live header margin mismatch");
+                }
+                bitmap.Save(output);File.WriteAllText(output+".txt",live?"screen capture":"control render (nonclient frame not verified)");
+            }
+            // DrawToBitmap of Form can show the stock frame on a headless runner; separately capture the actual heading control.
+            using(var image=new Bitmap(header.Width,header.Height)){header.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));image.Save(Path.Combine(Path.GetDirectoryName(output),"Settings-Header.png"));}
             if(save.Bottom>save.Parent.ClientSize.Height||!save.Visible||!cancel.Visible)throw new Exception("Footer clipped");
         }
-        protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing)ownedIcon.Dispose();}
+        static bool Near(Color c, Color expected){return Math.Abs(c.R-expected.R)<=4&&Math.Abs(c.G-expected.G)<=4&&Math.Abs(c.B-expected.B)<=4;}
+        protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing&&ownedIcon!=null)ownedIcon.Dispose();}
     }
 }

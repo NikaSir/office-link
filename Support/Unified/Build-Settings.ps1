@@ -29,4 +29,4 @@ namespace OfficeTools.Unified {
 "@ | Set-Content (Join-Path $Output 'SettingsCandidatePin.cs') -Encoding UTF8
 $png=Join-Path $Output 'Settings-Outlook.png'
 $p=Start-Process $exe -ArgumentList @('--ui-check', ('"'+$png+'"')) -PassThru -Wait
-if($p.ExitCode -ne 0 -or !(Test-Path $png)){throw 'Settings UI checks failed'}
+if($p.ExitCode -ne 0 -or !(Test-Path $png)){if(Test-Path "$png.error.txt"){Get-Content "$png.error.txt"};throw 'Settings UI checks failed'}
