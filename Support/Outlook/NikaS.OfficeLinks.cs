@@ -252,9 +252,13 @@ namespace NikaS.OfficeLinks
                 dynamic added = document.Hyperlinks.Add(target.Anchor, link.Address, "", "", link.Caption, Type.Missing);
                 inserted = true;
                 stage = "Установка курсора после ссылки";
+#if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.FileLinks.CompleteInsertion(added);
+#else
                 dynamic after = added.Range.Duplicate;
                 after.Collapse(0); // wdCollapseEnd
                 after.Select();
+#endif
             }
             catch (InputError ex) { Notify(ex.Message); }
             catch (Exception ex)

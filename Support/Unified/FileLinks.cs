@@ -80,6 +80,8 @@ namespace OfficeTools.Unified
         {
             dynamic after = added.Range.Duplicate;
             after.Collapse(0);
+            after.InsertAfter(" ");
+            after.Collapse(0);
             after.Select();
         }
 
