@@ -75,8 +75,32 @@ namespace OfficeTools.Unified
                 "</tab></tabs></ribbon></customUI>";
         }
 
+        // Shared Word/Outlook cursor handling uses the same Office Range contract.
+        internal static void CompleteInsertion(dynamic added)
+        {
+            dynamic after = added.Range.Duplicate;
+            after.Collapse(0);
+            after.Select();
+        }
+
+        // COM is not available on the CI runner. This double models the observable
+        // Range operations only; real Word/Outlook opening remains a manual test.
+        public sealed class CursorProbe
+        {
+            public CursorProbe Range { get { return this; } }
+            public CursorProbe Duplicate { get { return this; } }
+            public string Tail = "";
+            public bool Collapsed, Selected;
+            public void Collapse(int direction) { if (direction != 0) throw new Exception("Expected collapse end"); Collapsed = true; }
+            public void InsertAfter(string text) { if (!Collapsed || Selected) throw new Exception("Separator must follow collapsed hyperlink"); Tail += text; Collapsed = false; }
+            public void Select() { if (!Collapsed) throw new Exception("Cursor must be collapsed"); Selected = true; }
+        }
+
         internal static void Check()
         {
+            var cursor = new CursorProbe();
+            CompleteInsertion(cursor);
+            if (cursor.Tail != " " || !cursor.Selected) throw new Exception("Adjacent links must be separated and caret must be after the separator");
             var none = new AddinSettings { Outlook1C=false, OutlookFiles=false, Word1C=false, WordFiles=false, Tree=false, Agenda=false };
             string ribbon = Ribbon("Microsoft.Outlook.Explorer",none);
             if(ribbon.Contains("Paste1CLink")||ribbon.Contains("ShowConversation")||ribbon.Contains("OpenAgenda"))throw new Exception("Disabled command shown");
