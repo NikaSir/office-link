@@ -376,6 +376,11 @@ internal static class AddinSetup {
                     using(var k=root.OpenSubKey(oldPath))Assert(ReadLoad(k)==3&&((byte[])k.GetValue("Other"))[1]==2,"failure rollback");
                     Assert(!Exists(root,h.Ribbon)&&!Exists(root,h.Journal),"rollback candidate");
                     install();install();
+                    if(!word){
+                        using(var pane=root.OpenSubKey(@"Software\Classes\OfficeTools.Addin.Outlook.TreePane\CLSID"))
+                            Assert(pane!=null&&Equals(pane.GetValue(""),"{A1B3B76E-4102-4A90-9F4B-5C412C20527B}"),"unified pane control registered");
+                        Assert(!Exists(root,@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook.TreePane"),"pane is not a second Outlook add-in");
+                    }
                     bool updateFailed=false;
                     try{Change(root,h,false,dll,"different",()=>{throw new IOException("injected update");},()=>{});}catch(IOException){updateFailed=true;}
                     using(var k=root.OpenSubKey(h.Com+@"\InprocServer32"))Assert(updateFailed&&Equals(k.GetValue("Assembly"),"test"),"update rollback");
