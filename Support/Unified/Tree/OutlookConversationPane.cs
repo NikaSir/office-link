@@ -191,7 +191,11 @@ namespace OfficeTools.Unified.Tree
 
         private void UpdateInset()
         {
+            #if OFFICE_TOOLS_MONO_CHECK
+            int gap = PaneInset;
+            #else
             int gap = LogicalToDeviceUnits(PaneInset);
+            #endif
             switch (dockPosition)
             {
                 case DockLeft: Padding = new Padding(0, 0, gap, 0); break;
