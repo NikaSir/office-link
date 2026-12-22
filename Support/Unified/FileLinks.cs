@@ -87,9 +87,9 @@ namespace OfficeTools.Unified
             string ribbon = Ribbon("Microsoft.Outlook.Explorer",none);
             if(ribbon.Contains("Paste1CLink")||ribbon.Contains("ShowConversation")||ribbon.Contains("OpenAgenda"))throw new Exception("Disabled command shown");
             var local = FromPath(@"C:\Docs\Отчёт #1%20.docx", false, false);
-            if (local.Address != "file:///C:/Docs/%D0%9E%D1%82%D1%87%D1%91%D1%82%20%231%2520.docx") throw new Exception("Local path encoding");
+            if (local.Address != @"C:\Docs\Отчёт #1%20.docx" || local.Caption != "Отчёт #1%20.docx") throw new Exception("Office hyperlink must receive original Unicode local path and caption");
             var unc = FromPath(@"\\server\share\Папка", true, false);
-            if (unc.Address != "file://server/share/%D0%9F%D0%B0%D0%BF%D0%BA%D0%B0") throw new Exception("UNC path encoding");
+            if (unc.Address != @"\\server\share\Папка" || unc.Caption != "Папка") throw new Exception("Office hyperlink must receive original Unicode UNC path and caption");
             foreach (var bad in new[] { "relative.txt", "C:relative", @"\\?\C:\foo", @"\\.\pipe\foo", @"C:\file:stream", "https://example.com" })
             {
                 bool failed = false;
