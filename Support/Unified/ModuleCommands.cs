@@ -22,7 +22,7 @@ namespace OfficeTools.Unified
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
         internal const string TickerAddin = "9034a5e85fc4fbefa7ebda610f0f9e4271a1ffc4032028ee26b2ed640dc8ff58";
         internal const string TickerIntegrity = "67aee3542de265444f7824a93ad3f9b34c2e6e65b3846c1ad283421218ac9ff7";
-        internal const string AgendaExe = "fb8e690afc811782becf46001becdfb23df8de2f742ba0a1c5bfec7699184a93";
+        internal const string AgendaExe = "0ad5272054b938b0b6b3b74f1b2588150dafff8e33bf20c89c33a238a463ffa8";
 
         internal static bool TreeEnabled()
         {
@@ -74,7 +74,7 @@ namespace OfficeTools.Unified
 
         internal static void OpenAgenda()
         {
-            // Approved compact beta002 host resolves the shared local Desktop Runtime
+            // Approved compact 0.1.1-beta003 host (CI 51045806583) resolves the shared local Desktop Runtime
             // relative to its own location. No shell, PATH, registry or global .NET changes.
             Start(ModuleDirectory(Agenda), "OfficeAgenda.exe", "", new[] {
                 new[] {"OfficeAgenda.exe", AgendaExe}
