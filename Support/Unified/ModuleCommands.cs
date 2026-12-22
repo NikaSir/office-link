@@ -20,11 +20,11 @@ namespace OfficeTools.Unified
         internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
-        internal const string TickerExe = "e441a974189adb3904631b5d9ce44a0a9588c80182fad495017cd0e5430bc89f";
+        internal const string TickerExe = "00107c0b97ec77c3dc0c47dac012c32b63293555b47dd66b35f7547be9fc4e88";
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
-        internal const string TickerAddin = "9034a5e85fc4fbefa7ebda610f0f9e4271a1ffc4032028ee26b2ed640dc8ff58";
-        internal const string TickerIntegrity = "67aee3542de265444f7824a93ad3f9b34c2e6e65b3846c1ad283421218ac9ff7";
-        internal const string AgendaExe = "0ad5272054b938b0b6b3b74f1b2588150dafff8e33bf20c89c33a238a463ffa8";
+        internal const string TickerAddin = "58740bc47b630430530e7e01548d84f8913c3e02a43399ad96337fb0e9de677f";
+        internal const string TickerIntegrity = "e2ff7308d942adef5390c672ce7657b7245dc9f13012b7a07b1864842a335d0e";
+        internal const string AgendaExe = "6dcd40bf095e5f12f30841b6a9629b05d0e3689d847ce8c4d9596bd10aa02e8d";
 
         internal static bool TreeEnabled()
         {
@@ -90,9 +90,16 @@ namespace OfficeTools.Unified
             };
         }
 
+        internal static void VerifyTreePackage()
+        {
+            var streams=new List<FileStream>();
+            try{foreach(var file in TickerFiles())streams.Add(OpenVerified(Path.Combine(ModuleDirectory(Ticker),file[0]),file[1]));}
+            finally{foreach(var stream in streams)stream.Dispose();}
+        }
+
         internal static void OpenAgenda()
         {
-            // Approved compact 0.1.1-beta003 host (CI 51045806583) resolves the shared local Desktop Runtime
+            // Approved compact 0.1.1-beta004 host (CI 51076107241) resolves the shared local Desktop Runtime
             // relative to its own location. No shell, PATH, registry or global .NET changes.
             Start(ModuleDirectory(Agenda), "OfficeAgenda.exe", "", new[] {
                 new[] {"OfficeAgenda.exe", AgendaExe}

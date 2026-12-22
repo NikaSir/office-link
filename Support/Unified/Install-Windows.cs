@@ -13,11 +13,16 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta001")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta002")]
 
 internal static class AddinSetup {
-    const string Version = "1.0.0-beta001";
+    const string Version = "1.0.0-beta002";
     const string Owner = "OfficeToolsAddinOwner";
+    const string PaneId = "{A1B3B76E-4102-4A90-9F4B-5C412C20527B}";
+    const string PaneProg = "OfficeTools.Addin.Outlook.TreePane";
+    const string PaneClass = "OfficeTools.Unified.Tree.OutlookPaneControl";
+    const string PaneCom = @"Software\Classes\CLSID\"+PaneId;
+    const string PaneProgKey = @"Software\Classes\"+PaneProg;
     sealed class Legacy {
         internal readonly string Prog, Id, Mark;
         internal Legacy(string prog,string id,string mark){Prog=prog;Id=id;Mark=mark;}
@@ -41,10 +46,11 @@ internal static class AddinSetup {
         internal string[] Paths(){
             var paths=new List<string>{Com,ProgKey,Ribbon};
             foreach(var l in Old)paths.Add(Addin(l.Prog));
+            if(Name=="Outlook"){paths.Add(PaneCom);paths.Add(PaneProgKey);}
             return paths.ToArray();
         }
-        internal string Mark(int i){return i<3?Owner:Old[i-3].Mark;}
-        internal string Expected(int i){return i<3?Id:Old[i-3].Id;}
+        internal string Mark(int i){return i<3||i>=3+Old.Length?Owner:Old[i-3].Mark;}
+        internal string Expected(int i){return i<3||i>=3+Old.Length?Id:Old[i-3].Id;}
     }
 
     // Only host-specific, product-owned subtrees can be changed. Unknown state fails closed.
@@ -76,7 +82,7 @@ internal static class AddinSetup {
         var paths=h.Paths();
         if(Exists(root,h.Journal))throw new IOException("Незавершённая операция. Выполните recover "+h.Name+".");
         using(var j=root.CreateSubKey(h.Journal)){
-            j.SetValue(Owner,h.Id);j.SetValue("Phase","preparing");
+            j.SetValue(Owner,h.Id);j.SetValue("Phase","preparing");j.SetValue("PathCount",paths.Length);
             for(int i=0;i<paths.Length;i++)using(var key=root.OpenSubKey(paths[i]))using(var entry=j.CreateSubKey(i.ToString())){
                 entry.SetValue("Present",key==null?0:1);
                 if(key!=null)using(var saved=entry.CreateSubKey("Snapshot"))Copy(key,saved);
@@ -91,6 +97,10 @@ internal static class AddinSetup {
             string phase=j.GetValue("Phase") as string;
             if(phase=="ready"){
                 var paths=h.Paths();
+                // Older journals do not contain the two pane keys. Preserve their original scope.
+                object count=j.GetValue("PathCount");
+                if(count==null)Array.Resize(ref paths,3+h.Old.Length);
+                else if(!(count is int)||(int)count!=paths.Length)throw new IOException("Неизвестная версия журнала.");
                 // Validate all journal data and current ownership BEFORE writing anything.
                 for(int i=0;i<paths.Length;i++){
                     CheckOwned(root,paths[i],h.Mark(i),h.Expected(i));
@@ -133,12 +143,25 @@ internal static class AddinSetup {
             k.SetValue("",h.ClassName);using(var p=k.CreateSubKey("CLSID"))p.SetValue("",h.Id);
         }
     }
+    static void RegisterPane(RegistryKey root,Host h,string dll,string assembly){
+        using(var k=CreateOwned(root,PaneCom,h)){
+            k.SetValue("",PaneClass);
+            using(var control=k.CreateSubKey("Control")){}
+            using(var p=k.CreateSubKey("ProgId"))p.SetValue("",PaneProg);
+            using(var p=k.CreateSubKey("InprocServer32")){
+                p.SetValue("","mscoree.dll");p.SetValue("ThreadingModel","Both");p.SetValue("Class",PaneClass);
+                p.SetValue("Assembly",assembly);p.SetValue("RuntimeVersion","v4.0.30319");p.SetValue("CodeBase",new Uri(dll).AbsoluteUri);
+            }
+        }
+        using(var k=CreateOwned(root,PaneProgKey,h)){k.SetValue("",PaneClass);using(var p=k.CreateSubKey("CLSID"))p.SetValue("",PaneId);}
+    }
     static int[] Validate(RegistryKey root,Host h,out bool installed,out int load){
         if(Exists(root,h.Journal))throw new IOException("Незавершённая операция. Выполните recover "+h.Name+".");
         var paths=h.Paths();int count=0;
         for(int i=0;i<paths.Length;i++){CheckOwned(root,paths[i],h.Mark(i),h.Expected(i));if(i<3&&Exists(root,paths[i]))count++;}
         if(count!=0&&count!=3)throw new IOException("Неполная регистрация Office Tools Add-in.");
         installed=count==3;
+        if(h.Name=="Outlook"&&(!installed&&(Exists(root,PaneCom)||Exists(root,PaneProgKey))||Exists(root,PaneCom)!=Exists(root,PaneProgKey)))throw new IOException("Неполная регистрация панели Outlook.");
         var previous=new int[h.Old.Length];load=3;
         using(var ribbon=root.OpenSubKey(h.Ribbon)){
             if(installed){load=ReadLoad(ribbon);if(load<0)throw new IOException("Неизвестное состояние загрузки.");}
@@ -168,17 +191,20 @@ internal static class AddinSetup {
             if(installed)using(var r=root.OpenSubKey(h.Ribbon,true))SetLoad(r,0);
             if(remove){
                 Delete(root,h.Ribbon);Delete(root,h.ProgKey);Delete(root,h.Com);
+                if(h.Name=="Outlook"){Delete(root,PaneProgKey);Delete(root,PaneCom);}
                 for(int i=0;i<previous.Length;i++)if(previous[i]!=-2)
                     using(var k=root.OpenSubKey(h.Addin(h.Old[i].Prog),true))SetLoad(k,previous[i]);
             }else{
                 for(int i=0;i<previous.Length;i++)if(previous[i]!=-2)
                     using(var k=root.OpenSubKey(h.Addin(h.Old[i].Prog),true))SetLoad(k,0);
                 Register(root,h,dll,assembly);
+                if(h.Name=="Outlook")RegisterPane(root,h,dll,assembly);
                 verify();closed();
                 using(var k=CreateOwned(root,h.Ribbon,h)){
                     k.SetValue("FriendlyName","Office Tools Add-in");
                     k.SetValue("Description","Office Tools: ссылки и согласованные команды.");
                     k.SetValue("PackageVersion",Version);
+                    if(h.Name=="Outlook")k.SetValue("TreeExperimentEnabled",0,RegistryValueKind.DWord);
                     for(int i=0;i<previous.Length;i++)k.SetValue("Previous"+i,previous[i],RegistryValueKind.DWord);
                     SetLoad(k,load);
                 }
@@ -308,6 +334,12 @@ internal static class AddinSetup {
             foreach(var id in new[]{new Guid("B65AD801-ABAF-11D0-BB8B-00A0C90F2744"),new Guid("000C0396-0000-0000-C000-000000000046")}){
                 Guid iid=id;IntPtr q;Marshal.ThrowExceptionForHR(Marshal.QueryInterface(ptr,ref iid,out q));Marshal.Release(q);
             }
+            if(h.Name=="Outlook"){
+                Guid iid=new Guid("000C033E-0000-0000-C000-000000000046");IntPtr q;Marshal.ThrowExceptionForHR(Marshal.QueryInterface(ptr,ref iid,out q));Marshal.Release(q);
+                var pane=Type.GetTypeFromProgID(PaneProg,true);
+                if(pane.GUID!=new Guid(PaneId))throw new IOException("Неверный COM-класс панели.");
+                using(var control=(IDisposable)Activator.CreateInstance(pane)){}
+            }
             var asm=Assembly.LoadFrom(dll);
             if(!String.Equals(Path.GetFullPath(asm.Location),Path.GetFullPath(dll),StringComparison.OrdinalIgnoreCase))throw new IOException("CLR загрузила другую сборку.");
             asm.GetType(h.ClassName.Substring(0,h.ClassName.LastIndexOf('.'))+".Checks",true).GetMethod("Run").Invoke(null,null);
@@ -320,9 +352,68 @@ internal static class AddinSetup {
             var code=p==null?null:p.GetValue("CodeBase") as string;
             Uri uri;bool matching=Uri.TryCreate(code,UriKind.Absolute,out uri)&&uri.IsFile&&File.Exists(uri.LocalPath);
             if(matching)try{VerifyFile(uri.LocalPath,Hash(Payload(h.Prog+".dll")));}catch{matching=false;}
+            if(h.Name=="Outlook")matching=matching&&PaneMatches(root,code);
             Console.WriteLine(matching&&Equals(k.GetValue("PackageVersion"),Version)?"current":"other-owned");
             if(load!=3)Console.WriteLine("load-disabled");
         }
+    }
+    static bool PaneMatches(RegistryKey root,string code){
+        using(var pane=root.OpenSubKey(PaneCom+@"\InprocServer32"))
+        using(var prog=root.OpenSubKey(PaneProgKey+@"\CLSID"))
+            return pane!=null&&prog!=null&&Equals(pane.GetValue("CodeBase"),code)&&Equals(pane.GetValue("Class"),PaneClass)&&Equals(prog.GetValue(""),PaneId);
+    }
+    static string CurrentTreeDll(RegistryKey root,Host h){
+        bool installed;int load;Validate(root,h,out installed,out load);
+        if(h.Name!="Outlook"||!installed||load!=3)throw new IOException("Сначала установите и включите единую надстройку Outlook.");
+        using(var k=root.OpenSubKey(h.Ribbon))using(var p=root.OpenSubKey(h.Com+@"\InprocServer32")){
+            var code=p==null?null:p.GetValue("CodeBase") as string;
+            Uri uri;
+            if(!Equals(k.GetValue("PackageVersion"),Version)||!Uri.TryCreate(code,UriKind.Absolute,out uri)||!uri.IsFile||!PaneMatches(root,code))
+                throw new IOException("Обновите единую надстройку Outlook.");
+            VerifyFile(uri.LocalPath,Hash(Payload(h.Prog+".dll")));
+            return uri.LocalPath;
+        }
+    }
+    static void RequireTreeClosed(Host h){
+        RequireClosed(h);
+        foreach(var name in new[]{"OfficeMailTicker","NikaS.OutlookMailTicker"}){
+            var ps=Process.GetProcessesByName(name);
+            try{if(ps.Length!=0)throw new IOException("Закройте Mail Ticker.");}finally{foreach(var p in ps)p.Dispose();}
+        }
+    }
+    static void RequireNoLegacyTree(){
+        foreach(var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine})
+        foreach(var view in new[]{RegistryView.Registry64,RegistryView.Registry32})
+        using(var root=RegistryKey.OpenBaseKey(hive,view))
+        foreach(var path in new[]{@"Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin",
+            @"Software\Classes\CLSID\{18BB805B-78F9-46FB-81B9-B52BF73BDA16}",@"Software\Classes\CLSID\{7A3AB40E-9844-4D0A-AB88-EEC48ECB3685}",
+            @"Software\Classes\NikaS.OutlookMailTicker.Addin",@"Software\Classes\NikaS.OutlookMailTicker.TreePane",@"Software\NikaS\OutlookMailTicker\OutlookAddin"})
+            if(Exists(root,path))throw new IOException("Сначала удалите прежнее отдельное дерево через Расширения.");
+    }
+    static void SetTreeFlag(RegistryKey root,Host h,bool enable,Action closed){
+        closed();Snapshot(root,h);
+        try{
+            closed();using(var key=root.OpenSubKey(h.Ribbon,true))key.SetValue("TreeExperimentEnabled",enable?1:0,RegistryValueKind.DWord);
+            closed();using(var j=root.OpenSubKey(h.Journal,true)){j.SetValue("Phase","committed");j.Flush();}
+        }catch{Recover(root,h);throw;}
+        Recover(root,h);
+    }
+    static void TreeCommand(RegistryKey root,Host h,string verb){
+        string dll=CurrentTreeDll(root,h);
+        if(verb=="tree-status"){
+            using(var k=root.OpenSubKey(h.Ribbon))Console.WriteLine(Equals(k.GetValue("TreeExperimentEnabled"),1)?"tree-enabled":"tree-disabled");
+            return;
+        }
+        RequireTreeClosed(h);
+        if(verb=="tree-enable"){
+            RequireNoLegacyTree();
+            VerifyWorker(h,dll);
+            var asm=Assembly.LoadFrom(dll);
+            if(!String.Equals(Path.GetFullPath(asm.Location),Path.GetFullPath(dll),StringComparison.OrdinalIgnoreCase))throw new IOException("CLR загрузила другую сборку.");
+            asm.GetType("OfficeTools.Unified.ModuleCommands",true).GetMethod("VerifyTreePackage",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,null);
+        }
+        SetTreeFlag(root,h,verb=="tree-enable",()=>RequireTreeClosed(h));
+        Console.WriteLine(verb=="tree-enable"?"tree-enabled":"tree-disabled");
     }
     static void WithLock(string name,Action action){
         using(var gate=new Mutex(false,name)){
@@ -338,12 +429,13 @@ internal static class AddinSetup {
             if(args.Length<2||(args[1]!="Word"&&args[1]!="Outlook"))throw new IOException("install|remove|status|recover Word|Outlook");
             var h=new Host(args[1]=="Word");string verb=args[0];
             if(verb=="verify"&&args.Length==3){Verify(h,args[2]);return 0;}
-            if(args.Length!=2|| (verb!="install"&&verb!="remove"&&verb!="status"&&verb!="recover"))throw new IOException("Неизвестная команда.");
+            if(args.Length!=2|| (verb!="install"&&verb!="remove"&&verb!="status"&&verb!="recover"&&verb!="tree-status"&&verb!="tree-enable"&&verb!="tree-disable"))throw new IOException("Неизвестная команда.");
             string sid=WindowsIdentity.GetCurrent().User.Value;
             WithLock(@"Local\OfficeTools.Addin.Setup."+sid,()=>WithLock(@"Local\NikaS.OfficeLinks.Setup."+sid,()=>WithLock(@"Global\NikaS.OutlookMailTicker.Addin."+sid,()=>{
                 using(var root=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64)){
                     CheckMachine(h);
                     if(verb=="status"){Status(root,h);return;}
+                    if(verb.StartsWith("tree-",StringComparison.Ordinal)){TreeCommand(root,h,verb);return;}
                     RequireClosed(h);
                     if(verb=="recover"){Recover(root,h);Console.WriteLine("Журнал обработан.");return;}
                     bool existing;int load;Validate(root,h,out existing,out load);
@@ -380,6 +472,8 @@ internal static class AddinSetup {
                         using(var pane=root.OpenSubKey(@"Software\Classes\OfficeTools.Addin.Outlook.TreePane\CLSID"))
                             Assert(pane!=null&&Equals(pane.GetValue(""),"{A1B3B76E-4102-4A90-9F4B-5C412C20527B}"),"unified pane control registered");
                         Assert(!Exists(root,@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook.TreePane"),"pane is not a second Outlook add-in");
+                        SetTreeFlag(root,h,true,()=>{});using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),1),"explicit tree flag");
+                        SetTreeFlag(root,h,false,()=>{});using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),0),"explicit tree disable");
                     }
                     bool updateFailed=false;
                     try{Change(root,h,false,dll,"different",()=>{throw new IOException("injected update");},()=>{});}catch(IOException){updateFailed=true;}
@@ -391,7 +485,7 @@ internal static class AddinSetup {
                     Change(root,h,true,null,null,()=>{},()=>{});
                     using(var k=root.OpenSubKey(oldPath))Assert(ReadLoad(k)==3,"remove restores previous");
                     Assert(!Exists(root,h.Ribbon)&&!Exists(root,h.Com),"remove candidate");
-                    if(!word)using(var k=root.OpenSubKey(h.Addin(h.Old[1].Prog)))Assert(ReadLoad(k)==-1,"tree missing value restored");
+                    if(!word){Assert(!Exists(root,PaneCom)&&!Exists(root,PaneProgKey),"pane removed with host");using(var k=root.OpenSubKey(h.Addin(h.Old[1].Prog)))Assert(ReadLoad(k)==-1,"tree missing value restored");}
                     using(var k=root.OpenSubKey(oldPath,true))SetLoad(k,0);
                     install();
                     using(var k=root.OpenSubKey(h.Ribbon))Assert(ReadLoad(k)==0,"disabled remains disabled");

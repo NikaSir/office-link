@@ -386,6 +386,7 @@ namespace OfficeTools.Unified.Tree
                 ControlPaint.DrawFocusRectangle(args.Graphics, args.Bounds, ink, background);
         }
 
+        #if !OFFICE_TOOLS_MONO_CHECK
         protected override void OnDpiChangedAfterParent(EventArgs args)
         {
             base.OnDpiChangedAfterParent(args);
@@ -394,6 +395,7 @@ namespace OfficeTools.Unified.Tree
                 UpdateIcons();
         }
 
+        #endif
         protected override void OnSystemColorsChanged(EventArgs args)
         {
             base.OnSystemColorsChanged(args);
@@ -411,7 +413,11 @@ namespace OfficeTools.Unified.Tree
 
         private void UpdateIcons()
         {
+            #if OFFICE_TOOLS_MONO_CHECK
+            float scale = 1f;
+            #else
             float scale = DeviceDpi / 96f;
+            #endif
             var size = new Size((int)Math.Round(IconWidth * scale), (int)Math.Round(IconHeight * scale));
             tree.Indent = (int)Math.Round(18 * scale);
             tree.ItemHeight = Math.Max(tree.Font.Height + 4, (int)Math.Round(24 * scale));

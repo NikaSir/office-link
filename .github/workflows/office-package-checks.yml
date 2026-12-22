@@ -41,7 +41,7 @@ jobs:
           for host in Word Outlook; do
             if [ "$host" = Word ]; then source=Support/Word/Source/NikaS.WordLinks.cs; else source=Support/Outlook/NikaS.OfficeLinks.cs; fi
             tree=(); if [ "$host" = Outlook ]; then tree=(Support/Unified/Tree/*.cs); fi
-            mcs -sdk:4.5 -langversion:5 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs Support/Unified/AddinSettings.cs "${tree[@]}"
+            mcs -sdk:4.5 -langversion:5 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_MONO_CHECK -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs Support/Unified/AddinSettings.cs "${tree[@]}"
           done
 
       - name: Package the verified installation kit
@@ -110,7 +110,7 @@ jobs:
       - name: Upload beta setup package
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          path: ${{ runner.temp }}/OfficeToolsAddin_1.0.0-beta001_win-x64_test.zip
+          path: ${{ runner.temp }}/OfficeToolsAddin_1.0.0-beta002_win-x64_test.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
