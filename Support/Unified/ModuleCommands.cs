@@ -16,7 +16,8 @@ namespace OfficeTools.Unified
     // user-editable checksum file or a key supplied by the package itself.
     internal static class ModuleCommands
     {
-        internal const string OptIn = "OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION";
+        internal const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
+        internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
         internal const string TickerExe = "e441a974189adb3904631b5d9ce44a0a9588c80182fad495017cd0e5430bc89f";
@@ -27,12 +28,20 @@ namespace OfficeTools.Unified
 
         internal static bool TreeEnabled()
         {
-            string value = Environment.GetEnvironmentVariable(OptIn);
-            if (value == null) value = Environment.GetEnvironmentVariable(OptIn, EnvironmentVariableTarget.User);
-            return String.Equals(value, "1", StringComparison.Ordinal);
+            try
+            {
+                using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                    return TreeEnabled(user);
+            }
+            catch (Exception) { return false; }
         }
 
-        internal static bool TreeEnabled(RegistryKey root) { return TreeEnabled(); }
+        internal static bool TreeEnabled(RegistryKey root)
+        {
+            using (var key = root.OpenSubKey(UnifiedRibbon))
+                return key != null && Equals(key.GetValue("OfficeToolsAddinOwner"), UnifiedOwner) &&
+                    Equals(key.GetValue("LoadBehavior"), 3) && Equals(key.GetValue("TreeExperimentEnabled"), 1);
+        }
 
         internal static bool IsMapiId(string value)
         {
