@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using NikaS.OfficeLinkText;
 
@@ -30,6 +31,8 @@ namespace OfficeTools.Unified
             if (value == null) value = Environment.GetEnvironmentVariable(OptIn, EnvironmentVariableTarget.User);
             return String.Equals(value, "1", StringComparison.Ordinal);
         }
+
+        internal static bool TreeEnabled(RegistryKey root) { return TreeEnabled(); }
 
         internal static bool IsMapiId(string value)
         {
@@ -178,6 +181,30 @@ namespace OfficeTools.Unified
 
         internal static void Check()
         {
+            using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+            {
+                string keyname = @"Software\OfficeTools\Tests\" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    using (var root = user.CreateSubKey(keyname))
+                    {
+                        if (TreeEnabled(root)) throw new Exception("Unified experiment must be disabled initially");
+                        using (var ribbon = root.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook"))
+                        {
+                            ribbon.SetValue("OfficeToolsAddinOwner", "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}");
+                            ribbon.SetValue("LoadBehavior", 3);
+                            ribbon.SetValue("TreeExperimentEnabled", 1);
+                            if (!TreeEnabled(root)) throw new Exception("Unified experiment must accept explicit owned registration");
+                            ribbon.SetValue("LoadBehavior", 0);
+                            if (TreeEnabled(root)) throw new Exception("Disabled unified registration must refuse experiment");
+                            ribbon.SetValue("LoadBehavior", 3);
+                            ribbon.SetValue("OfficeToolsAddinOwner", "foreign");
+                            if (TreeEnabled(root)) throw new Exception("Foreign registration must refuse experiment");
+                        }
+                    }
+                }
+                finally { user.DeleteSubKeyTree(keyname, false); }
+            }
             if (!IsConversationItem(43, "IPM.Note") || !IsConversationItem(26, "IPM.Appointment") ||
                 !IsConversationItem(53, "IPM.Schedule.Meeting.Request") || IsConversationItem(43, "IPM.Notebook") ||
                 IsConversationItem(48, "IPM.Note") || IsConversationItem(26, "IPM.AppointmentFake"))
