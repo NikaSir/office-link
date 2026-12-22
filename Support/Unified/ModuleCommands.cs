@@ -76,12 +76,18 @@ namespace OfficeTools.Unified
                 throw new InputError("Дерево переписки пока экспериментальное. Включите согласованный режим испытаний Mail Ticker.");
             string args = ConversationArguments(entry, store);
             string directory = ModuleDirectory(Ticker);
-            Start(directory, "OfficeMailTicker.exe", args, new[] {
+            Start(directory, "OfficeMailTicker.exe", args, TickerFiles());
+        }
+
+        internal static string TickerPath() { return Path.Combine(ModuleDirectory(Ticker), "OfficeMailTicker.exe"); }
+        internal static string[][] TickerFiles()
+        {
+            return new[] {
                 new[] {"OfficeMailTicker.exe", TickerExe},
                 new[] {"OfficeMailTicker.exe.config", TickerConfig},
                 new[] {"OfficeMailTicker.Addin.dll", TickerAddin},
                 new[] {"OfficeMailTicker.integrity", TickerIntegrity}
-            });
+            };
         }
 
         internal static void OpenAgenda()

@@ -84,15 +84,39 @@ namespace NikaS.OfficeLinks
      ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
 #endif
     public sealed class Connect : INikaSRibbonCallbacks, IDTExtensibility2, IRibbonExtensibility
+#if OFFICE_TOOLS_ADDIN
+        , OfficeTools.Unified.Tree.ICustomTaskPaneConsumer
+#endif
     {
+#if OFFICE_TOOLS_ADDIN
+        private readonly OfficeTools.Unified.Tree.PaneHost panes = new OfficeTools.Unified.Tree.PaneHost();
+        public void CTPFactoryAvailable(OfficeTools.Unified.Tree.ICTPFactory factory) { panes.CTPFactoryAvailable(factory); }
+#endif
         private object host;
         private bool working;
 
-        public void OnConnection(object application, int mode, object addIn, ref Array custom) { host = application; }
-        public void OnDisconnection(int mode, ref Array custom) { host = null; }
+        public void OnConnection(object application, int mode, object addIn, ref Array custom) {
+            host = application;
+#if OFFICE_TOOLS_ADDIN
+            panes.OnConnection(application, mode, addIn, ref custom);
+#endif
+        }
+        public void OnDisconnection(int mode, ref Array custom) {
+#if OFFICE_TOOLS_ADDIN
+            try { panes.OnDisconnection(mode, ref custom); } finally { host = null; }
+#else
+            host = null;
+#endif
+        }
         public void OnAddInsUpdate(ref Array custom) { }
         public void OnStartupComplete(ref Array custom) { }
-        public void OnBeginShutdown(ref Array custom) { host = null; }
+        public void OnBeginShutdown(ref Array custom) {
+#if OFFICE_TOOLS_ADDIN
+            try { panes.OnBeginShutdown(ref custom); } finally { host = null; }
+#else
+            host = null;
+#endif
+        }
 
         public string GetCustomUI(string ribbonId)
         {
@@ -175,10 +199,9 @@ namespace NikaS.OfficeLinks
                 int kind = (int)((dynamic)window).Class;
                 if (kind == 34)
                 {
-                    selection = ((dynamic)window).Selection;
-                    if (selection == null || (int)((dynamic)selection).Count != 1)
-                        throw new InputError("Выделите одно письмо или встречу Outlook.");
-                    item = ((dynamic)selection)[1];
+                    OfficeTools.Unified.AddinSettings.Require("tree");
+                    panes.ShowConversation(control);
+                    return;
                 }
                 else if (kind == 35) item = ((dynamic)window).CurrentItem;
                 if (item == null || !OfficeTools.Unified.ModuleCommands.IsConversationItem(

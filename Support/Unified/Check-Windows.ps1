@@ -15,7 +15,9 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
     $helper = (Resolve-Path (Join-Path $root "Support/Unified/FileLinks.cs")).ProviderPath
     $modules = (Resolve-Path (Join-Path $root "Support/Unified/ModuleCommands.cs")).ProviderPath
     $settings = (Resolve-Path (Join-Path $root 'Support/Unified/AddinSettings.cs')).ProviderPath
-    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:4 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin
+    $tree = @()
+    if ($hostName -eq "Outlook") { $tree = @(Get-ChildItem "$PSScriptRoot/Tree/*.cs" | ForEach-Object { $_.FullName }) }
+    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:5 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin @tree
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
