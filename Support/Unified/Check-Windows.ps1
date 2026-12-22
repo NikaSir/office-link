@@ -22,6 +22,14 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
     $connect = $asm.GetType($case[2]+'.Connect',$true)
     $prog = $connect.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
     if ($prog -ne "OfficeTools.Addin.$hostName") { throw 'Unexpected COM identity' }
+    if ($hostName -eq "Outlook") {
+        $consumer = @($connect.GetInterfaces() | Where-Object { $_.GUID -eq [Guid]"000C033E-0000-0000-C000-000000000046" })
+        if ($consumer.Count -ne 1) { throw "Unified Outlook must expose the custom task pane consumer interface" }
+        $pane = $asm.GetType("OfficeTools.Unified.Tree.OutlookPaneControl", $true)
+        $paneProg = $pane.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
+        if ($paneProg -ne "OfficeTools.Addin.Outlook.TreePane") { throw "Unified pane needs its own COM identity" }
+        if (!$pane.IsSubclassOf([Windows.Forms.UserControl])) { throw "Unified tree must be a hosted control" }
+    }
     $instance = [Activator]::CreateInstance($connect)
     $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose','Microsoft.Outlook.Mail.Read') }
     foreach ($id in $ids) {
