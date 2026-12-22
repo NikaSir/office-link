@@ -40,16 +40,10 @@ namespace OfficeTools.Unified
                 throw new InputError("Выберите сетевую папку или файл, а не только сервер.");
             if (checkExists && !(folder ? Directory.Exists(full) : File.Exists(full)))
                 throw new InputError("Выбранный объект недоступен.");
-            // Encode segments independently: literal percent sequences and # must not become URI syntax.
-            string[] parts = full.Split('\\');
-            for (int i = unc ? 3 : 1; i < parts.Length; i++) parts[i] = Uri.EscapeDataString(parts[i]);
-            string address = unc ? "file://" + parts[2] + "/" + String.Join("/", parts, 3, parts.Length - 3)
-                : "file:///" + String.Join("/", parts);
-            Uri parsed;
-            if (!Uri.TryCreate(address, UriKind.Absolute, out parsed) || !parsed.IsFile || parsed.UserInfo.Length != 0)
-                throw new InputError("Не удалось сформировать ссылку на выбранный объект.");
+            // Word/Outlook Hyperlinks.Add expects a native Unicode Windows path.
+            // Pre-encoded UTF-8 file URLs can be decoded using the legacy ANSI code page.
             string caption = Path.GetFileName(full.TrimEnd('\\'));
-            return new Link(address, String.IsNullOrEmpty(caption) ? full : caption);
+            return new Link(full, String.IsNullOrEmpty(caption) ? full : caption);
         }
 
         internal static string Ribbon(string host)
