@@ -43,6 +43,23 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         }
         if ($failed.Count -gt 0) { throw ("Pane checks failed: " + ($failed -join ",")) }
     }
+    if ($hostName -eq "Outlook") {
+        $modulesType = $asm.GetType("OfficeTools.Unified.ModuleCommands",$true)
+        $prepare = $modulesType.GetMethod("AgendaStartInfo",[Reflection.BindingFlags]"Static,NonPublic")
+        if (!$prepare) { throw "Calendar launch must select the Office Tools local Desktop Runtime before starting the compact executable" }
+        $fixture = Join-Path $out "runtime-fixture"
+        $local = Join-Path $fixture "Runtime/dotnet/10.0.15-x64"
+        $app = Join-Path $fixture "Apps/Office Agenda"
+        New-Item $app, (Join-Path $local "host/fxr/10.0.15"), (Join-Path $local "shared/Microsoft.NETCore.App/10.0.15"), (Join-Path $local "shared/Microsoft.WindowsDesktop.App/10.0.15") -ItemType Directory -Force | Out-Null
+        $pe = [byte[]]::new(128); $pe[0]=0x4d; $pe[1]=0x5a; $pe[60]=64; $pe[64]=0x50; $pe[65]=0x45; $pe[68]=0x64; $pe[69]=0x86
+        foreach($file in @("dotnet.exe","host/fxr/10.0.15/hostfxr.dll","shared/Microsoft.NETCore.App/10.0.15/coreclr.dll","shared/Microsoft.WindowsDesktop.App/10.0.15/System.Windows.Forms.dll")){[IO.File]::WriteAllBytes((Join-Path $local $file),$pe)}
+        $start = $prepare.Invoke($null,@($app,$fixture,""))
+        if ($start.UseShellExecute -or $start.EnvironmentVariables["DOTNET_ROOT"] -ne $local -or $start.EnvironmentVariables["DOTNET_ROOT_X64"]) { throw "Calendar child must use selected local Runtime and clear inherited overrides" }
+        Remove-Item $fixture -Recurse -Force
+        $rejected=$false
+        try { $null=$prepare.Invoke($null,@($app,$fixture,"")) } catch { $rejected=$true }
+        if (!$rejected) { throw "Missing Runtime must fail before launching Agenda" }
+    }
     $instance = [Activator]::CreateInstance($connect)
     $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose','Microsoft.Outlook.Mail.Read') }
     foreach ($id in $ids) {
