@@ -13,10 +13,10 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta009")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta010")]
 
 internal static class AddinSetup {
-    const string Version = "1.0.0-beta009";
+    const string Version = "1.0.0-beta010";
     const string Owner = "OfficeToolsAddinOwner";
     const string PaneId = "{A1B3B76E-4102-4A90-9F4B-5C412C20527B}";
     const string PaneProg = "OfficeTools.Addin.Outlook.TreePane";
@@ -410,7 +410,8 @@ internal static class AddinSetup {
             VerifyWorker(h,dll);
             var asm=Assembly.LoadFrom(dll);
             if(!String.Equals(Path.GetFullPath(asm.Location),Path.GetFullPath(dll),StringComparison.OrdinalIgnoreCase))throw new IOException("CLR загрузила другую сборку.");
-            asm.GetType("OfficeTools.Unified.ModuleCommands",true).GetMethod("VerifyTreePackage",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,null);
+            try{asm.GetType("OfficeTools.Unified.ModuleCommands",true).GetMethod("VerifyTreePackage",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,null);}
+            catch(TargetInvocationException error){throw new IOException("Проверка комплекта дерева: "+(error.InnerException??error).Message,error);}
         }
         SetTreeFlag(root,h,verb=="tree-enable",()=>RequireTreeClosed(h));
         Console.WriteLine(verb=="tree-enable"?"tree-enabled":"tree-disabled");

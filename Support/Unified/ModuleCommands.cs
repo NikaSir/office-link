@@ -20,11 +20,11 @@ namespace OfficeTools.Unified
         internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
-        internal const string TickerExe = "70c55cf2004c7de5838eb38efe70ffd50f980be97a6f012a42816c340e83a0ae";
+        internal const string TickerExe = "689a44cfab215e8549024210cbe032714c3ef1fefe37c24f40a680147c1cb3ec";
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
-        internal const string TickerAddin = "061313784d5ca58f59afb6fe440d12bcac5cfd8cc7f90224ddda85936f281be1";
-        internal const string TickerIntegrity = "db4b6dd6c1737b159aee879d146c1b5939e0009c382858a22a1d2aa666f43bec";
-        internal const string AgendaExe = "dd17b97b1a6ab18f8c2fe7e04355a3a351924d68dec7bee03273e1954be4a28f";
+        internal const string TickerAddin = "0274b5fa35d94319d4b8820c632b8070ebee22baa656fad0dd4286201e196506";
+        internal const string TickerIntegrity = "0147dbcc2bb9d68e3bcf9def3272dca51bcff4cfdff11036f63af82155a94f20";
+        internal const string AgendaExe = "65e2997060f6ffd0e34f4d74c9a392ffe5059e55bde52ed2060b29c07f6053d3";
 
         internal static bool TreeEnabled()
         {
@@ -92,9 +92,20 @@ namespace OfficeTools.Unified
 
         internal static void VerifyTreePackage()
         {
+            VerifyTreePackageAt(ModuleDirectory(Ticker));
+        }
+
+        // The release gate calls the same verifier on the actual staged distribution.
+        internal static void VerifyTreePackageAt(string directory)
+        {
             var streams=new List<FileStream>();
-            try{foreach(var file in TickerFiles())streams.Add(OpenVerified(Path.Combine(ModuleDirectory(Ticker),file[0]),file[1]));}
+            try{foreach(var file in TickerFiles())streams.Add(OpenVerified(Path.Combine(directory,file[0]),file[1]));}
             finally{foreach(var stream in streams)stream.Dispose();}
+        }
+
+        internal static void VerifyAgendaPackageAt(string directory)
+        {
+            using(var stream=OpenVerified(Path.Combine(directory,"OfficeAgenda.exe"),AgendaExe)) { }
         }
 
         internal static void OpenAgenda()
@@ -243,6 +254,14 @@ namespace OfficeTools.Unified
 
         internal static FileStream OpenVerified(string path, string expected)
         {
+            try { return OpenVerifiedCore(path, expected); }
+            catch (InputError error) { throw new InputError(Path.GetFileName(path) + ": " + error.Message); }
+            catch (IOException error) { throw new InputError(Path.GetFileName(path) + ": " + error.Message); }
+            catch (UnauthorizedAccessException error) { throw new InputError(Path.GetFileName(path) + ": " + error.Message); }
+        }
+
+        private static FileStream OpenVerifiedCore(string path, string expected)
+        {
             string full = Path.GetFullPath(path);
             if (!String.Equals(full, path, StringComparison.OrdinalIgnoreCase) || full.Length < 4 ||
                 full[1] != ':' || full[2] != '\\' || full.IndexOf(':', 2) >= 0 ||
@@ -322,7 +341,7 @@ namespace OfficeTools.Unified
                     if (stream.ReadByte() != sample[0]) throw new Exception("Verified stream position");
                 bool rejected = false;
                 try { using (OpenVerified(path, new string('0', 64))) {} }
-                catch (InputError) { rejected = true; }
+                catch (InputError error) { rejected = error.Message.Contains(Path.GetFileName(path)); }
                 if (!rejected) throw new Exception("Untrusted package accepted");
             }
             finally { File.Delete(path); }
