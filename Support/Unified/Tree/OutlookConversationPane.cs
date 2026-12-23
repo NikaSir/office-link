@@ -23,7 +23,7 @@ namespace OfficeTools.Unified.Tree
         private const int Outgoing = 2;
         private const int ReadConfirmed = 3;
         private const int IconWidth = 28;
-        private const int MessageGlyphCount = 15; // 0..6 base glyphs; 7..14 subject markers
+        private const int MessageGlyphCount = 7; // base direction, read confirmation and meeting glyphs
         private const int IconHeight = 18;
         private const int PaneInset = 6;
         private const int DockLeft = 0;
@@ -57,7 +57,7 @@ namespace OfficeTools.Unified.Tree
         private readonly ToolStripButton collapse = Command("TreeCollapse", "Свернуть все ветви");
         private readonly ToolStripButton refresh = Command("TreeRefresh", "Обновить переписку");
         private readonly ToolStripButton attachments = Command("TreeAttachments", "Вложения переписки");
-        private readonly ToolStripDropDownButton export = new ToolStripDropDownButton {Name="TreeExport",Text="Выгрузка переписки",AccessibleName="Выгрузка переписки",ToolTipText="Выгрузка переписки (MSG)",DisplayStyle=ToolStripItemDisplayStyle.Image};
+        private readonly ToolStripDropDownButton export = new ToolStripDropDownButton {Name="TreeExport",Text="Выгрузка переписки",AccessibleName="Выгрузка переписки",ToolTipText="Выгрузка переписки (MSG / ZIP)",DisplayStyle=ToolStripItemDisplayStyle.Image};
         private bool exportPartial;
         private readonly ToolTip tips = new ToolTip();
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
@@ -75,6 +75,7 @@ namespace OfficeTools.Unified.Tree
         internal event Action<string, string> SelectMail;
         internal event Action RefreshRequested;
         internal event Action AttachmentsRequested;
+        internal event Action ArchiveRequested;
         internal event Action<ExportRequest> ExportRequested;
 
         internal Color SelectionBackground
@@ -111,6 +112,7 @@ namespace OfficeTools.Unified.Tree
             export.DropDownItems.Add("Выбранное письмо (MSG)",null,delegate{ChooseMessageExport(0);});
             export.DropDownItems.Add("Выбранная ветвь (MSG)",null,delegate{ChooseMessageExport(1);});
             export.DropDownItems.Add("Вся переписка (MSG)",null,delegate{ChooseMessageExport(2);});
+            export.DropDownItems.Add("Архив переписки по вопросу (ZIP)",null,delegate{var handler=ArchiveRequested;if(handler!=null)handler();});
             content.Controls.Add(commands);
             Controls.Add(content);
 
@@ -344,6 +346,12 @@ namespace OfficeTools.Unified.Tree
             var request=ExportUi.Choose(this,records,false,exportPartial||records.Length!=requested.Length);
             if(request!=null)handler(request);
         }
+        internal void ShowArchive(PaneConversation conversation)
+        {
+            var records=ExportUi.ArchiveRecords(conversation);
+            var request=ExportUi.Choose(this,records,true,conversation.IsPartial||conversation.AttachmentsPartial||records.Length!=conversation.Nodes.Length+conversation.Attachments.Length,true);
+            var handler=ExportRequested;if(request!=null&&handler!=null)handler(request);
+        }
         internal void ShowAttachments(PaneConversation conversation)
         {
             using(var dialog=new AttachmentRegistry(conversation))
@@ -415,19 +423,7 @@ namespace OfficeTools.Unified.Tree
                 return meetingImage;
             int direction=message.Direction==PaneDirection.Incoming?Incoming:
                 message.Direction==PaneDirection.Outgoing?(message.IsReadConfirmed?ReadConfirmed:Outgoing):NeutralEnvelope;
-            int marker=SubjectMarker(message.Subject);
-            return marker==0?direction:7+direction*2+marker-1;
-        }
-
-        // Presentation only: a subject prefix is not proof of an actual reply/forward action.
-        private static int SubjectMarker(string subject)
-        {
-            string value=(subject??"").TrimStart();
-            foreach(string prefix in new[]{"RE:","ОТВ:","Ответ:"})
-                if(value.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return 1;
-            foreach(string prefix in new[]{"FW:","FWD:","ПЕР:","Пересылка:"})
-                if(value.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return 2;
-            return 0;
+            return direction;
         }
 
         private string DescribeMessage(PaneMessage message)
@@ -448,11 +444,6 @@ namespace OfficeTools.Unified.Tree
                     ? "Исходящее, прочтение подтверждено" : "Исходящее");
             else if (meeting.Length == 0)
                 parts.Add("Направление письма не определено");
-            if(meeting.Length==0){
-                int marker=SubjectMarker(message.Subject);
-                if(marker==1)parts.Add("Тема с префиксом ответа");
-                if(marker==2)parts.Add("Тема с префиксом пересылки");
-            }
             if (message.IsUnread)
                 parts.Add("Непрочитанное");
             if (message.ParentInferred)
@@ -534,11 +525,7 @@ namespace OfficeTools.Unified.Tree
                 {
                     graphics.SmoothingMode = SmoothingMode.AntiAlias;
                     graphics.ScaleTransform(size.Width / (float)IconWidth, size.Height / (float)IconHeight);
-                    Color reply=highContrast?tree.ForeColor:dark?Color.FromArgb(201,170,255):Color.FromArgb(121,88,170);
-                    Color forward=highContrast?tree.ForeColor:dark?Color.FromArgb(255,199,129):Color.FromArgb(169,107,37);
-                    for(int i=0;i<4;i++)DrawMessageGlyph(graphics,i,i,0,tree.ForeColor,incoming,outgoing,confirmed,reply,forward);
-                    for(int i=0;i<4;i++)for(int marker=1;marker<=2;marker++)
-                        DrawMessageGlyph(graphics,7+i*2+marker-1,i,marker,tree.ForeColor,incoming,outgoing,confirmed,reply,forward);
+                    for(int i=0;i<4;i++)DrawMessageGlyph(graphics,i,i,tree.ForeColor,incoming,outgoing,confirmed);
                     ConversationMeeting.DrawGlyphs(graphics, tree.ForeColor, confirmed, declined);
                     // Force creation of the native list so it copies pixels before the bitmap is disposed.
                     if (next.Handle != IntPtr.Zero)
@@ -556,7 +543,7 @@ namespace OfficeTools.Unified.Tree
             icons = next;
         }
 
-        private static void DrawMessageGlyph(Graphics g,int index,int direction,int marker,Color ink,Color incoming,Color outgoing,Color confirmed,Color reply,Color forward)
+        private static void DrawMessageGlyph(Graphics g,int index,int direction,Color ink,Color incoming,Color outgoing,Color confirmed)
         {
             var state=g.Save();
             g.TranslateTransform(index*IconWidth,0);
@@ -573,19 +560,9 @@ namespace OfficeTools.Unified.Tree
                 }
                 if(direction==ReadConfirmed){
                     pen.Color=confirmed;
-                    float x=marker==0?18:10;
-                    float y=marker==0?9:13;
+                    float x=18;
+                    float y=9;
                     g.DrawLines(pen,new[]{new PointF(x,y),new PointF(x+2,y+2),new PointF(x+5,y-3)});
-                }
-                if(marker!=0){
-                    pen.Color=marker==1?reply:forward;
-                    if(marker==1){
-                        g.DrawLines(pen,new[]{new PointF(19,8),new PointF(25,8),new PointF(26,10),new PointF(26,13)});
-                        g.DrawLines(pen,new[]{new PointF(22,5),new PointF(19,8),new PointF(22,11)});
-                    }else{
-                        g.DrawLines(pen,new[]{new PointF(19,13),new PointF(19,10),new PointF(21,8),new PointF(26,8)});
-                        g.DrawLines(pen,new[]{new PointF(23,5),new PointF(26,8),new PointF(23,11)});
-                    }
                 }
             }
             g.Restore(state);
@@ -593,7 +570,7 @@ namespace OfficeTools.Unified.Tree
 
         private static Pen GlyphPen(Color color)
         {
-            return new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            return new Pen(color, 1.15f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         }
 
         protected override void Dispose(bool disposing)

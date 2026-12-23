@@ -62,7 +62,7 @@ namespace OfficeTools.Unified.Tree
         private long pendingLayoutChange;
         private int lastDockPosition;
         private bool hasSelection;
-        private bool wantAttachments;
+        private bool wantAttachments, wantArchive;
         private bool listeningFolder;
         private bool listeningSelection;
         private bool listeningClose;
@@ -96,6 +96,7 @@ namespace OfficeTools.Unified.Tree
             view.SelectMail += SelectMail;
             view.RefreshRequested += RefreshSelection;
             view.AttachmentsRequested += RequestAttachments;
+            view.ArchiveRequested += RequestArchive;
             view.ExportRequested += Export;
             view.Disposed += OnViewDisposed;
             view.SizeChanged += OnViewSizeChanged;
@@ -433,7 +434,7 @@ namespace OfficeTools.Unified.Tree
             if(exportCancellation!=null){MessageBox.Show(view,"Выгрузка уже выполняется.","Office Tools");return;}
             var cancellation=new CancellationTokenSource();
             exportCancellation=cancellation;
-            view.ShowNavigationError("Выгрузка переписки…");
+            view.ShowNavigationError(request.Archive?"Формирование архива ZIP…":"Выгрузка переписки…");
             var pending=PaneWorkerClient.ExportAsync(executable,request,cancellation.Token);
             pending.ContinueWith(task=>{
                 ExportResult result=null;
@@ -445,18 +446,20 @@ namespace OfficeTools.Unified.Tree
                     string text=result==null?"Выгрузка не завершена. Проверьте выбранную папку: возможны частичные файлы и реестр. Повтор не выполнялся автоматически.":
                         "Сохранено: "+result.Saved+"; дубликаты: "+result.Duplicates+"; ошибки: "+result.Failed+".\n"+result.Folder+
                         (request.Partial?"\nИсходные данные неполные.":"");
-                    view.ShowNavigationError(result==null?"Выгрузка не завершена.":"Выгрузка завершена; см. реестр.");
+                    view.ShowNavigationError(result==null?"Выгрузка не завершена.":request.Archive?"Архив сформирован; см. реестр.":"Выгрузка завершена; см. реестр.");
                     MessageBox.Show(view,text,"Выгрузка Office Tools",MessageBoxButtons.OK,result==null||result.Failed>0||request.Partial?MessageBoxIcon.Warning:MessageBoxIcon.Information);
                 }));}catch(InvalidOperationException){cancellation.Dispose();}
             },TaskScheduler.Default);
         }
 
-        private void RequestAttachments()
+        private void RequestAttachments(){RequestRegistry(false);}
+        private void RequestArchive(){RequestRegistry(true);}
+        private void RequestRegistry(bool archive)
         {
             if(disposed||!visible||selectingMail||desired==null)return;
-            wantAttachments=true; requestVersion++; readRetries=0; ready=true;
+            wantAttachments=true;wantArchive=archive; requestVersion++; readRetries=0; ready=true;
             debounce.Stop();
-            view.ShowNavigationError("Загрузка реестра вложений…");
+            view.ShowNavigationError(archive?"Подготовка архива переписки…":"Загрузка реестра вложений…");
             ReadLatest();
         }
 
@@ -487,7 +490,7 @@ namespace OfficeTools.Unified.Tree
                 return;
 
             hasSelection = true;
-            wantAttachments=false;
+            wantAttachments=false;wantArchive=false;
             desired = next;
             requestVersion++;
             readRetries = 0;
@@ -556,13 +559,13 @@ namespace OfficeTools.Unified.Tree
                 }
                 else if(registry)
                 {
-                    wantAttachments=false;
+                    bool archive=wantArchive;wantAttachments=false;wantArchive=false;
                     if(result==null || result.Conversation==null || result.Conversation.Nodes.Length==0)
                         view.ShowNavigationError(result==null||result.Conversation==null?"Не удалось загрузить реестр вложений.":result.Conversation.Status);
                     else
                     {
                         view.SetConversation(result.Conversation);
-                        view.ShowAttachments(result.Conversation);
+                        if(archive)view.ShowArchive(result.Conversation);else view.ShowAttachments(result.Conversation);
                     }
                 }
                 else if (result == null)
@@ -898,7 +901,7 @@ namespace OfficeTools.Unified.Tree
         {
             poll.Stop();
             debounce.Stop();
-            hasSelection = ready = reading = wantAttachments = false;
+            hasSelection = ready = reading = wantAttachments = wantArchive = false;
             desired = null;
             requestVersion++;
             var previous = worker;
@@ -920,6 +923,7 @@ namespace OfficeTools.Unified.Tree
             view.SelectMail -= SelectMail;
             view.RefreshRequested -= RefreshSelection;
             view.AttachmentsRequested -= RequestAttachments;
+            view.ArchiveRequested -= RequestArchive;
             view.ExportRequested -= Export;
             if(exportCancellation!=null)try{exportCancellation.Cancel();}catch(ObjectDisposedException){}
             view.Disposed -= OnViewDisposed;

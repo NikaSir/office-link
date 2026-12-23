@@ -85,7 +85,7 @@ internal static class PaneTrialChecks {
             int i1=(int)imageFor.Invoke(null,new[]{msg("RE: Письмо",incoming)});
             int i2=(int)imageFor.Invoke(null,new[]{msg("FW: Письмо",incoming)});
             int i3=(int)imageFor.Invoke(null,new[]{msg("Письмо",outgoing)});
-            Require(new[]{i0,i1,i2,i3}.Distinct().Count()==4,"Distinct incoming, outgoing, reply and forward glyphs");
+            Require(i0==i1&&i0==i2&&i0!=i3&&tree.ImageList.Images.Count==7,"Subject prefixes must not override direction glyphs");
             Require(new[]{i0,i1,i2,i3}.All(i=>i>=0&&i<tree.ImageList.Images.Count),"Every glyph index is rendered");
             for(int i=0;i<tree.ImageList.Images.Count;i++){
                 using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
@@ -98,7 +98,7 @@ internal static class PaneTrialChecks {
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
             Require(bar.Items.Cast<ToolStripItem>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
             Require(bar.Items["TreeAttachments"]!=null && bar.Items["TreeAttachments"].Enabled,"Attachment registry must be available for a populated tree");
-            Require(bar.Items["TreeExport"] is ToolStripDropDownButton && ((ToolStripDropDownButton)bar.Items["TreeExport"]).DropDownItems.Count==3,"MSG export scope commands");
+            Require(bar.Items["TreeExport"] is ToolStripDropDownButton && ((ToolStripDropDownButton)bar.Items["TreeExport"]).DropDownItems.Count==4,"MSG and ZIP export scope commands");
             var attachmentEvent=typeof(OutlookPaneControl).GetEvent("AttachmentsRequested",Internal);
             int attachmentRequests=0;Action attachmentCallback=()=>attachmentRequests++;
             attachmentEvent.GetAddMethod(true).Invoke(pane,new object[]{attachmentCallback});
