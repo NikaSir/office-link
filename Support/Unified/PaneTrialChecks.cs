@@ -90,15 +90,34 @@ internal static class PaneTrialChecks {
             for(int i=0;i<tree.ImageList.Images.Count;i++){
                 using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
             }
-            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded,"Expand command must expand branches");
-            bar.Items["TreeCollapse"].PerformClick();Require(!root.IsExpanded,"Collapse command must collapse branches");
+            root.Collapse();Require(!root.IsExpanded,"Collapsed initial state");
+            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded && bar.Items["TreeExpand"].ToolTipText=="Развернуть все ветви","Plus expands collapsed branches");
+            bar.Items["TreeCollapse"].PerformClick();Require(!root.IsExpanded && bar.Items["TreeCollapse"].ToolTipText=="Свернуть все ветви","Minus collapses expanded branches");
+            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded,"Repeated plus expands again");
             var refresh=typeof(OutlookPaneControl).GetEvent("RefreshRequested",Internal);
             int requested=0;Action callback=()=>requested++;
             refresh.GetAddMethod(true).Invoke(pane,new object[]{callback});
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
-            Require(bar.Items.Cast<ToolStripItem>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
+            Require(bar.Items.OfType<ToolStripButton>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
             Require(bar.Items["TreeAttachments"]!=null && bar.Items["TreeAttachments"].Enabled,"Attachment registry must be available for a populated tree");
-            Require(bar.Items["TreeExport"] is ToolStripDropDownButton && ((ToolStripDropDownButton)bar.Items["TreeExport"]).DropDownItems.Count==4,"MSG and ZIP export scope commands");
+            var expected=new[]{"TreeExpand","TreeCollapse","TreeRefresh","TreeGroupAttachments","TreeAttachments","TreeGroupExport","TreeExportMail","TreeExportBranch","TreeExportAll","TreeExportArchive"};
+            Require(bar.Items.Cast<ToolStripItem>().Select(item=>item.Name).SequenceEqual(expected),"Three groups in approved order");
+            Require(bar.Items.OfType<ToolStripSeparator>().Count()==2 && !bar.Items.OfType<ToolStripDropDownButton>().Any() && !bar.CanOverflow,"No export dropdown or overflow menu");
+            Require(new[]{"TreeExportMail","TreeExportBranch","TreeExportAll","TreeExportArchive"}.All(name=>bar.Items[name] is ToolStripButton && bar.Items[name].Enabled && !String.IsNullOrEmpty(bar.Items[name].ToolTipText)),"Four independently accessible export commands");
+            var archiveEvent=typeof(OutlookPaneControl).GetEvent("ArchiveRequested",Internal);
+            int archiveRequests=0;Action archiveCallback=()=>archiveRequests++;
+            archiveEvent.GetAddMethod(true).Invoke(pane,new object[]{archiveCallback});
+            bar.Items["TreeExportArchive"].PerformClick();Require(archiveRequests==1,"ZIP button must trigger an explicit archive request");
+            // Direct buttons must remain in the main toolstrip at narrower pane widths.
+            foreach(int width in new[]{360,180}){
+                form.ClientSize=new Size(width,340);Application.DoEvents();bar.PerformLayout();Application.DoEvents();
+                Require(bar.Items.OfType<ToolStripButton>().All(item=>item.Placement==ToolStripItemPlacement.Main&&item.Bounds.Right<=bar.ClientSize.Width&&item.Bounds.Bottom<=bar.ClientSize.Height),"No hidden or clipped toolbar command at width "+width);
+                using(var picture=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)){
+                    pane.DrawToBitmap(picture,new Rectangle(Point.Empty,picture.Size));
+                    picture.Save(System.IO.Path.Combine(args[1],"Tree-Toolbar-"+width+".png"));
+                }
+            }
+            form.ClientSize=new Size(360,340);Application.DoEvents();
             var attachmentEvent=typeof(OutlookPaneControl).GetEvent("AttachmentsRequested",Internal);
             int attachmentRequests=0;Action attachmentCallback=()=>attachmentRequests++;
             attachmentEvent.GetAddMethod(true).Invoke(pane,new object[]{attachmentCallback});

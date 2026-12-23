@@ -88,9 +88,25 @@ namespace OfficeTools.Unified
                             clip.AddLine(11,21,23,9);
                             p.Width=2.2f;g.DrawPath(p,clip);
                         }break;
-                    case "TreeExport":
-                        g.DrawRectangle(p,5,5,16,22);g.DrawLine(p,8,11,17,11);g.DrawLine(p,8,16,15,16);
-                        g.DrawLine(accent,17,22,29,22);g.DrawLines(accent,new[]{new PointF(24,17),new PointF(29,22),new PointF(24,27)});break;
+                    case "TreeExportMail":
+                        Envelope(g,p,fill,3,7,21,14);
+                        ExportArrow(g,accent,20,23);break;
+                    case "TreeExportBranch":
+                        Envelope(g,p,fill,3,3,15,10);
+                        g.DrawLines(p,new[]{new PointF(7,14),new PointF(7,22),new PointF(12,22)});
+                        Envelope(g,p,fill,13,17,13,9);
+                        ExportArrow(g,accent,22,27);break;
+                    case "TreeExportAll":
+                        g.DrawRectangle(p,3,3,19,12);g.DrawRectangle(p,5,7,19,12);
+                        Envelope(g,p,fill,7,11,19,12);
+                        ExportArrow(g,accent,20,26);break;
+                    case "TreeExportArchive":
+                        // Zip archive: folded page with recognisable zipper.
+                        g.DrawPolygon(p,new[]{new PointF(6,3),new PointF(19,3),new PointF(26,10),new PointF(26,29),new PointF(6,29)});
+                        g.DrawLines(p,new[]{new PointF(19,3),new PointF(19,10),new PointF(26,10)});
+                        accent.Color=amber;
+                        foreach(int y in new[]{6,10,14,18})g.DrawLine(accent,12+(y%8==6?0:3),y,16+(y%8==6?0:3),y);
+                        g.DrawRectangle(accent,13,22,5,4);break;
                     case "TreeRefresh":
                         g.DrawArc(accent,6,6,20,20,35,285);
                         g.DrawLines(accent,new[]{new PointF(26,4),new PointF(26,13),new PointF(17,13)});break;
@@ -98,6 +114,11 @@ namespace OfficeTools.Unified
                 }
             }
             return bitmap;
+        }
+        private static void ExportArrow(Graphics g,Pen pen,int x,int y)
+        {
+            g.DrawLine(pen,x-7,y,x+7,y);
+            g.DrawLines(pen,new[]{new PointF(x+3,y-4),new PointF(x+7,y),new PointF(x+3,y+4)});
         }
         private static void Envelope(Graphics g, Pen p, Brush fill, int x,int y,int w,int h)
         {

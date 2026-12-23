@@ -110,7 +110,7 @@ jobs:
       - name: Upload beta setup package
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          path: ${{ runner.temp }}/OfficeToolsAddin_1.0.0-beta007_win-x64_test.zip
+          path: ${{ runner.temp }}/OfficeToolsAddin_1.0.0-beta008_win-x64_test.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -126,5 +126,6 @@ jobs:
             ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png
             ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png.txt
             ${{ runner.temp }}/office-tools-addin-candidate/Tree-Glyph-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Tree-Toolbar-*.png
           if-no-files-found: error
           retention-days: 7

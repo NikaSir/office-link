@@ -52,12 +52,15 @@ namespace OfficeTools.Unified.Tree
         };
         private readonly ToolStrip commands = new ToolStrip { Name = "TreeCommands", Dock = DockStyle.Top,
             GripStyle = ToolStripGripStyle.Hidden, RenderMode = ToolStripRenderMode.System, TabStop = true,
-            AccessibleName = "Команды дерева переписки", LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow };
+            AccessibleName = "Команды дерева переписки", LayoutStyle = ToolStripLayoutStyle.Flow, CanOverflow = false, AutoSize = true };
         private readonly ToolStripButton expand = Command("TreeExpand", "Развернуть все ветви");
         private readonly ToolStripButton collapse = Command("TreeCollapse", "Свернуть все ветви");
         private readonly ToolStripButton refresh = Command("TreeRefresh", "Обновить переписку");
         private readonly ToolStripButton attachments = Command("TreeAttachments", "Вложения переписки");
-        private readonly ToolStripDropDownButton export = new ToolStripDropDownButton {Name="TreeExport",Text="Выгрузка переписки",AccessibleName="Выгрузка переписки",ToolTipText="Выгрузка переписки (MSG / ZIP)",DisplayStyle=ToolStripItemDisplayStyle.Image};
+        private readonly ToolStripButton exportMail = Command("TreeExportMail", "Выгрузить выбранное письмо (MSG)");
+        private readonly ToolStripButton exportBranch = Command("TreeExportBranch", "Выгрузить выбранную ветвь (MSG)");
+        private readonly ToolStripButton exportTree = Command("TreeExportAll", "Выгрузить всё дерево (MSG)");
+        private readonly ToolStripButton exportArchive = Command("TreeExportArchive", "Архив переписки по вопросу (ZIP)");
         private bool exportPartial;
         private readonly ToolTip tips = new ToolTip();
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
@@ -104,15 +107,19 @@ namespace OfficeTools.Unified.Tree
 
             content.Controls.Add(tree);
             content.Controls.Add(status);
-            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh, attachments, export });
+            ((FlowLayoutSettings)commands.LayoutSettings).WrapContents = true;
+            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh,
+                new ToolStripSeparator {Name="TreeGroupAttachments"}, attachments,
+                new ToolStripSeparator {Name="TreeGroupExport"}, exportMail, exportBranch, exportTree, exportArchive });
             expand.Click += delegate { tree.ExpandAll(); };
             collapse.Click += delegate { tree.CollapseAll(); };
             refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) handler(); };
             attachments.Click += delegate { var handler = AttachmentsRequested; if(handler != null) handler(); };
-            export.DropDownItems.Add("Выбранное письмо (MSG)",null,delegate{ChooseMessageExport(0);});
-            export.DropDownItems.Add("Выбранная ветвь (MSG)",null,delegate{ChooseMessageExport(1);});
-            export.DropDownItems.Add("Вся переписка (MSG)",null,delegate{ChooseMessageExport(2);});
-            export.DropDownItems.Add("Архив переписки по вопросу (ZIP)",null,delegate{var handler=ArchiveRequested;if(handler!=null)handler();});
+            exportMail.Click += delegate{ChooseMessageExport(0);};
+            exportBranch.Click += delegate{ChooseMessageExport(1);};
+            exportTree.Click += delegate{ChooseMessageExport(2);};
+            exportArchive.Click += delegate{var handler=ArchiveRequested;if(handler!=null)handler();};
+            tree.AfterSelect += delegate { UpdateExportCommands(); };
             content.Controls.Add(commands);
             Controls.Add(content);
 
@@ -159,7 +166,7 @@ namespace OfficeTools.Unified.Tree
         private static ToolStripButton Command(string name, string label)
         {
             return new ToolStripButton { Name=name, Text=label, AccessibleName=label, ToolTipText=label,
-                DisplayStyle=ToolStripItemDisplayStyle.Image, ImageTransparentColor=Color.Transparent };
+                DisplayStyle=ToolStripItemDisplayStyle.Image, ImageTransparentColor=Color.Transparent, Overflow=ToolStripItemOverflow.Never };
         }
 
         private void UpdateCommandImages()
@@ -170,7 +177,7 @@ namespace OfficeTools.Unified.Tree
             int size=Math.Max(16,(int)Math.Round(20*DeviceDpi/96f));
 #endif
             commands.ImageScalingSize=new Size(size,size);
-            foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,export})
+            foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,exportMail,exportBranch,exportTree,exportArchive})
             {
                 var old=button.Image;
                 button.Image=OfficeTools.Unified.RibbonIcons.Render(button.Name,size);
@@ -323,9 +330,16 @@ namespace OfficeTools.Unified.Tree
                 tree.EndUpdate();
             }
             tree.Visible = nodes.Count > 0;
-            expand.Enabled = collapse.Enabled = attachments.Enabled = export.Enabled = nodes.Count > 0;
+            expand.Enabled = collapse.Enabled = attachments.Enabled = nodes.Count > 0;
+            UpdateExportCommands();
             if (tree.IsHandleCreated)
                 SendMessage(tree.Handle, WmHorizontalScroll, new IntPtr(ScrollLeft), IntPtr.Zero);
+        }
+
+        private void UpdateExportCommands()
+        {
+            exportMail.Enabled = exportBranch.Enabled = tree.SelectedNode != null && nodes.Count > 0;
+            exportTree.Enabled = exportArchive.Enabled = nodes.Count > 0;
         }
 
         private static IEnumerable<PaneMessage> Branch(TreeNode node)
@@ -575,7 +589,7 @@ namespace OfficeTools.Unified.Tree
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,export}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
+            if (disposing) foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,exportMail,exportBranch,exportTree,exportArchive}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
             base.Dispose(disposing);
             if (disposing)
             {
