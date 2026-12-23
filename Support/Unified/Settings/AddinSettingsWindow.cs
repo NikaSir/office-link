@@ -12,7 +12,7 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta001")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta004")]
 
 namespace OfficeTools
 {
@@ -98,10 +98,10 @@ namespace OfficeTools
         readonly NikaSSettingsCheckBox outlook1c=Check("Ссылка 1С"),outlookFiles=Check("Ссылки на файлы и папки"),
             word1c=Check("Ссылка 1С"),wordFiles=Check("Ссылки на файлы и папки"),
             agenda=Check("Календарь Office Agenda"),tree=Check("Показывать команду «Дерево переписки»");
-        readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,AccessibleName="Цветовой режим"};
+        readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.0.0-beta001",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия 1.0.0-beta004",Name="Version"};
         readonly Icon ownedIcon;
 
         internal SettingsWindow(string path,bool remember)
@@ -150,7 +150,9 @@ namespace OfficeTools
             var page=new TabPage(title){AutoScroll=true,Padding=new Padding(22,16,22,12)};
             var rows=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,ColumnCount=1,Margin=Padding.Empty};
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(var control in controls){int row=rows.RowCount++;rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));rows.Controls.Add(control,0,row);}
+            foreach(var control in controls){int row=rows.RowCount++;rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));rows.Controls.Add(control,0,row);
+                var choice=control as ComboBox;
+                if(choice!=null){int index=row;Action fit=()=>{rows.RowStyles[index].SizeType=SizeType.Absolute;rows.RowStyles[index].Height=choice.PreferredHeight+choice.Margin.Vertical+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f));};fit();choice.FontChanged+=(sender,args)=>fit();DpiChanged+=(sender,args)=>BeginInvoke(fit);}}
             page.Controls.Add(rows);pages.TabPages.Add(page);
             page.SizeChanged+=(s,e)=>{foreach(Control child in rows.Controls)if(child is Label)child.MaximumSize=new Size(Math.Max(100,page.ClientSize.Width-page.Padding.Horizontal-12),0);};
         }
