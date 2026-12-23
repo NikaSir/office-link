@@ -32,6 +32,17 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
         if ($paneProg -ne "OfficeTools.Addin.Outlook.TreePane") { throw "Unified pane needs its own COM identity" }
         if (!$pane.IsSubclassOf([Windows.Forms.UserControl])) { throw "Unified tree must be a hosted control" }
     }
+    if ($hostName -eq "Outlook") {
+        $test = Join-Path $out "PaneTrialChecks.exe"
+        & $csc /nologo /target:exe /platform:x64 /langversion:5 /utf8output /codepage:65001 "/out:$test" "/reference:$dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$PSScriptRoot/PaneTrialChecks.cs"
+        if ($LASTEXITCODE -ne 0) { throw "Pane test compile failed" }
+        $failed = @()
+        foreach ($mode in @("caption","toolbar")) {
+            & $test $mode
+            if ($LASTEXITCODE -ne 0) { $failed += $mode }
+        }
+        if ($failed.Count -gt 0) { throw ("Pane checks failed: " + ($failed -join ",")) }
+    }
     $instance = [Activator]::CreateInstance($connect)
     $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose','Microsoft.Outlook.Mail.Read') }
     foreach ($id in $ids) {
