@@ -53,11 +53,11 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         New-Item $app, (Join-Path $local "host/fxr/10.0.15"), (Join-Path $local "shared/Microsoft.NETCore.App/10.0.15"), (Join-Path $local "shared/Microsoft.WindowsDesktop.App/10.0.15") -ItemType Directory -Force | Out-Null
         $pe = [byte[]]::new(128); $pe[0]=0x4d; $pe[1]=0x5a; $pe[60]=64; $pe[64]=0x50; $pe[65]=0x45; $pe[68]=0x64; $pe[69]=0x86
         foreach($file in @("dotnet.exe","host/fxr/10.0.15/hostfxr.dll","shared/Microsoft.NETCore.App/10.0.15/coreclr.dll","shared/Microsoft.WindowsDesktop.App/10.0.15/System.Windows.Forms.dll")){[IO.File]::WriteAllBytes((Join-Path $local $file),$pe)}
-        $start = $prepare.Invoke($null,@($app,$fixture,""))
+        $start = $prepare.Invoke($null,@([string]$app,[string]$fixture,[string]""))
         if ($start.UseShellExecute -or $start.EnvironmentVariables["DOTNET_ROOT"] -ne $local -or $start.EnvironmentVariables["DOTNET_ROOT_X64"]) { throw "Calendar child must use selected local Runtime and clear inherited overrides" }
         Remove-Item $fixture -Recurse -Force
         $rejected=$false
-        try { $null=$prepare.Invoke($null,@($app,$fixture,"")) } catch { $rejected=$true }
+        try { $null=$prepare.Invoke($null,@([string]$app,[string]$fixture,[string]"")) } catch { $rejected=$true }
         if (!$rejected) { throw "Missing Runtime must fail before launching Agenda" }
     }
     $instance = [Activator]::CreateInstance($connect)
