@@ -12,38 +12,10 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta004")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta005")]
 
 namespace OfficeTools
 {
-    internal static class Brand
-    {
-        internal static Bitmap Artwork(string ignored,int size)
-        {
-            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icon"))
-            using(var reader=new BinaryReader(stream))
-            {
-                reader.ReadUInt16();reader.ReadUInt16();int count=reader.ReadUInt16(),chosen=0,offset=0,length=0;
-                for(int i=0;i<count;i++){
-                    int w=reader.ReadByte();if(w==0)w=256;reader.ReadBytes(7);
-                    int len=reader.ReadInt32(),at=reader.ReadInt32();
-                    if(chosen==0||(chosen<size&&w>chosen)||(chosen>=size&&w>=size&&w<chosen)){chosen=w;offset=at;length=len;}
-                }
-                stream.Position=offset;
-                using(var data=new MemoryStream(reader.ReadBytes(length)))using(var image=new Bitmap(data)){
-                    var result=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    using(var graphics=Graphics.FromImage(result)){graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;graphics.DrawImage(image,0,0,size,size);}
-                    return result;
-                }
-            }
-        }
-        internal static Icon WindowIcon()
-        {
-            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("OfficeTools.Icon"))
-            using(var icon=new Icon(stream,32,32))return (Icon)icon.Clone();
-        }
-    }
-
     internal static class SettingsProgram
     {
         [STAThread] static void Main(string[] args)
@@ -101,7 +73,7 @@ namespace OfficeTools
         readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.0.0-beta004",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия 1.0.0-beta005",Name="Version"};
         readonly Icon ownedIcon;
 
         internal SettingsWindow(string path,bool remember)
@@ -206,7 +178,7 @@ namespace OfficeTools
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
-            if(status.Text!="Версия 1.0.0-beta004")throw new Exception("Settings footer must report the current candidate version");
+            if(status.Text!="Версия 1.0.0-beta005")throw new Exception("Settings footer must report the current candidate version");
             pages.SelectedIndex=1;Application.DoEvents();
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");

@@ -4,6 +4,10 @@ $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $out = Join-Path $env:RUNNER_TEMP 'office-tools-addin-candidate'
 New-Item $out -ItemType Directory -Force | Out-Null
 $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+$vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs=& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+if(!$vs){throw 'Visual Studio Build Tools missing'}
+$roslyn=Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
 $refs = "${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8"
 & "$PSScriptRoot/Build-Settings.ps1" $out
 $pin = (Resolve-Path (Join-Path $out 'SettingsCandidatePin.cs')).ProviderPath
@@ -16,8 +20,12 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     $modules = (Resolve-Path (Join-Path $root "Support/Unified/ModuleCommands.cs")).ProviderPath
     $settings = (Resolve-Path (Join-Path $root 'Support/Unified/AddinSettings.cs')).ProviderPath
     $tree = @()
-    if ($hostName -eq "Outlook") { $tree = @(Get-ChildItem "$PSScriptRoot/Tree/*.cs" | ForEach-Object { $_.FullName }) }
-    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:5 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
+    if ($hostName -eq "Outlook") {
+        $tree = @(Get-ChildItem "$PSScriptRoot/Tree/*.cs" | ForEach-Object { $_.FullName })
+        $tree += @('Brand.cs','NikaSWindow.cs','NikaSPalette.cs','NikaSSettingsControls.cs','DialogPlacement.cs') | ForEach-Object { Join-Path "$PSScriptRoot/Settings" $_ }
+        $tree += "/resource:$PSScriptRoot/Settings/launcher.ico,OfficeTools.Icon"
+    }
+    & $roslyn /noconfig /nologo /target:library /platform:x64 /langversion:7.3 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
@@ -38,7 +46,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         if ($LASTEXITCODE -ne 0) { throw "Pane test compile failed" }
         $failed = @()
         foreach ($mode in @("caption","toolbar")) {
-            & $test $mode
+            & $test $mode $out
             if ($LASTEXITCODE -ne 0) { $failed += $mode }
         }
         if ($failed.Count -gt 0) { throw ("Pane checks failed: " + ($failed -join ",")) }

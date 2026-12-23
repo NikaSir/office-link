@@ -77,8 +77,17 @@ namespace OfficeTools.Unified
                         if(id=="TreeExpand")g.DrawLine(accent,16,9,16,23);
                         break;
                     case "TreeAttachments":
-                        g.DrawArc(p,7,3,18,24,0,180);g.DrawArc(p,11,6,10,16,180,180);
-                        g.DrawLine(p,7,15,7,8);g.DrawLine(accent,21,14,21,22);break;
+                        // One continuous curve with nested turns: no disconnected arc ends.
+                        using(var clip=new GraphicsPath()){
+                            clip.StartFigure();clip.AddLine(21,10,10,21);
+                            clip.AddBezier(10,21,5,26,12,31,17,26);
+                            clip.AddLine(17,26,28,15);
+                            clip.AddBezier(28,15,34,8,24,0,18,6);
+                            clip.AddLine(18,6,7,17);
+                            clip.AddBezier(7,17,4,20,8,24,11,21);
+                            clip.AddLine(11,21,23,9);
+                            p.Width=2.2f;g.DrawPath(p,clip);
+                        }break;
                     case "TreeRefresh":
                         g.DrawArc(accent,6,6,20,20,35,285);
                         g.DrawLines(accent,new[]{new PointF(26,4),new PointF(26,13),new PointF(17,13)});break;

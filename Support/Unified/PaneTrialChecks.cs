@@ -15,7 +15,32 @@ internal static class PaneTrialChecks {
     private static object New(Type t, params object[] args) {
         return Activator.CreateInstance(t, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, args, null);
     }
+    private static void VerifyRegistry(Form registry,ListView list,bool dark,string output) {
+        registry.Show();Application.DoEvents();
+        var header=registry.Controls.Find("NikaSHeader",true).Single();
+        var close=registry.Controls.Find("CloseRegistry",true).Single();
+        var open=registry.Controls.Find("OpenSource",true).Single();
+        Require(list.Columns[4].Text=="Количество копий","Plain Russian column header");
+        if(!SystemInformation.HighContrast) {
+            Require(header.Visible&&header.BackColor==(dark?Color.FromArgb(0x49,0x3A,0x18):Color.FromArgb(255,233,168)),"NikaS header and theme");
+            Require(list.OwnerDraw&&list.BackColor==(dark?Color.FromArgb(0x20,0x26,0x2E):Color.White),"Registry surface and header theme");
+        }
+        registry.Size=new Size(1100,480);Application.DoEvents();
+        int old=list.Columns[0].Width;
+        registry.Size=new Size(900,400);Application.DoEvents();
+        Require(list.Columns[0].Width<old,"File column adapts to width");
+        registry.Size=registry.MinimumSize;Application.DoEvents();
+        Require(close.Visible&&open.Visible&&close.Right<=close.Parent.ClientSize.Width&&open.Left>=0,"Footer commands fit minimum width");
+        Require(list.Height>20&&list.Top>=0,"List remains visible");
+        registry.Size=new Size(1000,480);Application.DoEvents();
+        using(var image=new Bitmap(registry.Width,registry.Height)){
+            registry.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+            image.Save(System.IO.Path.Combine(output,dark?"Registry-Dark.png":"Registry-Light.png"));
+        }
+        registry.Close();
+    }
     [STAThread] static int Main(string[] args) {
+        Application.EnableVisualStyles();
         var asm=typeof(OutlookPaneControl).Assembly;
         if(args[0]=="caption") {
             var f=new Factory();
@@ -55,13 +80,18 @@ internal static class PaneTrialChecks {
             records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('b',64)),2);
             records.SetValue(New(attachmentType,1,"Другой.pdf",100L,""),3);
             c.GetType().GetField("Attachments",Internal).SetValue(c,records);
-            using(var registry=(Form)New(asm.GetType("OfficeTools.Unified.Tree.AttachmentRegistry"),c)){
+            using(var registry=(Form)New(asm.GetType("OfficeTools.Unified.Tree.AttachmentRegistry"),c,"light",false)){
                 var list=registry.Controls.Find("AttachmentList",true).OfType<ListView>().Single();
                 Require(list.Items.Count==3,"Only identical confirmed SHA-256 may be hidden");
                 registry.Controls.Find("HideDuplicates",true).OfType<CheckBox>().Single().Checked=false;
                 Require(list.Items.Count==4,"All original sources must be available");
                 registry.Controls.Find("AttachmentFilter",true).OfType<TextBox>().Single().Text="Другой";
                 Require(list.Items.Count==1,"Registry filtering must find the file");
+                registry.Controls.Find("AttachmentFilter",true).OfType<TextBox>().Single().Text="";
+                VerifyRegistry(registry,list,false,args[1]);
+            }
+            using(var registry=(Form)New(asm.GetType("OfficeTools.Unified.Tree.AttachmentRegistry"),c,"dark",false)){
+                VerifyRegistry(registry,registry.Controls.Find("AttachmentList",true).OfType<ListView>().Single(),true,args[1]);
             }
         }
         return 0;
