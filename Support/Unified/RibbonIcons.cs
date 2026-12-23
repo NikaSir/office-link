@@ -98,24 +98,38 @@ namespace OfficeTools.Unified
                             p.Width=2.2f;g.DrawPath(p,clip);
                         }break;
                     case "TreeExportMail":
-                        Envelope(g,p,fill,3,7,21,14);
-                        ExportArrow(g,accent,20,23);break;
+                        // One uninterrupted envelope, no miniature export arrow.
+                        p.Width=2.0f; p.Color=blue;
+                        Envelope(g,p,fill,3,7,26,18);
+                        break;
                     case "TreeExportBranch":
-                        Envelope(g,p,fill,3,3,15,10);
-                        g.DrawLines(p,new[]{new PointF(7,14),new PointF(7,22),new PointF(12,22)});
-                        Envelope(g,p,fill,13,17,13,9);
-                        ExportArrow(g,accent,22,27);break;
+                        // A fork: one root, two child nodes. Large open nodes, no overlapping glyphs.
+                        p.Width=2.0f; accent.Width=2.0f;
+                        g.DrawLine(p,8,10,8,25);
+                        g.DrawLine(p,8,16,19,16);
+                        g.DrawLine(p,8,25,19,25);
+                        g.DrawRectangle(accent,4,3,8,7);
+                        g.DrawRectangle(accent,19,12,9,7);
+                        g.DrawRectangle(accent,19,22,9,7);
+                        break;
                     case "TreeExportAll":
-                        g.DrawRectangle(p,3,3,19,12);g.DrawRectangle(p,5,7,19,12);
-                        Envelope(g,p,fill,7,11,19,12);
-                        ExportArrow(g,accent,20,26);break;
+                        // The whole tree: three levels of a list, without stacked envelopes.
+                        p.Width=2.0f; accent.Width=2.0f;
+                        g.DrawLine(accent,4,5,4,26);
+                        g.DrawLine(accent,4,8,10,8);
+                        g.DrawLine(accent,4,17,13,17);
+                        g.DrawLine(accent,4,26,16,26);
+                        g.DrawLine(p,12,8,28,8);
+                        g.DrawLine(p,15,17,28,17);
+                        g.DrawLine(p,18,26,28,26);
+                        break;
                     case "TreeExportArchive":
-                        // Zip archive: folded page with recognisable zipper.
-                        g.DrawPolygon(p,new[]{new PointF(6,3),new PointF(19,3),new PointF(26,10),new PointF(26,29),new PointF(6,29)});
-                        g.DrawLines(p,new[]{new PointF(19,3),new PointF(19,10),new PointF(26,10)});
-                        accent.Color=amber;
-                        foreach(int y in new[]{6,10,14,18})g.DrawLine(accent,12+(y%8==6?0:3),y,16+(y%8==6?0:3),y);
-                        g.DrawRectangle(accent,13,22,5,4);break;
+                        // Archive box with clear lid and label; one silhouette.
+                        p.Width=2.0f; accent.Width=2.0f; accent.Color=amber;
+                        g.DrawRectangle(p,6,12,20,16);
+                        g.DrawRectangle(accent,4,5,24,7);
+                        g.DrawLine(p,12,19,20,19);
+                        break;
                     case "TreeRefresh":
                         g.DrawArc(accent,6,6,20,20,35,285);
                         g.DrawLines(accent,new[]{new PointF(26,4),new PointF(26,13),new PointF(17,13)});break;
@@ -123,11 +137,6 @@ namespace OfficeTools.Unified
                 }
             }
             return bitmap;
-        }
-        private static void ExportArrow(Graphics g,Pen pen,int x,int y)
-        {
-            g.DrawLine(pen,x-7,y,x+7,y);
-            g.DrawLines(pen,new[]{new PointF(x+3,y-4),new PointF(x+7,y),new PointF(x+3,y+4)});
         }
         private static void Envelope(Graphics g, Pen p, Brush fill, int x,int y,int w,int h)
         {
