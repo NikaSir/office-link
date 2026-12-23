@@ -71,10 +71,19 @@ namespace OfficeTools.Unified
                         g.DrawLine(accent,13,6,13,12);g.DrawLine(accent,20,13,20,19);g.DrawLine(accent,15,20,15,26);break;
                     case "TreeExpand":
                     case "TreeCollapse":
-                        // Branch controls use shape as well as color.
-                        g.DrawRectangle(p,5,5,22,22);
-                        g.DrawLine(accent,9,16,23,16);
-                        if(id=="TreeExpand")g.DrawLine(accent,16,9,16,23);
+                        // A directional arrow beside a schematic branch, not +/- on a single node.
+                        bool expand=id=="TreeExpand";
+                        g.DrawLine(accent,7,5,7,27);
+                        if(expand)
+                            g.DrawLines(accent,new[]{new PointF(3,22),new PointF(7,27),new PointF(11,22)});
+                        else
+                            g.DrawLines(accent,new[]{new PointF(3,10),new PointF(7,5),new PointF(11,10)});
+                        g.DrawLine(p,15,7,28,7);
+                        g.DrawLine(p,18,14,28,14);
+                        if(expand) {
+                            g.DrawLine(p,21,21,28,21);
+                            g.DrawLine(p,21,27,28,27);
+                        }
                         break;
                     case "TreeAttachments":
                         // One continuous curve with nested turns: no disconnected arc ends.

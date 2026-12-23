@@ -91,9 +91,9 @@ internal static class PaneTrialChecks {
                 using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
             }
             root.Collapse();Require(!root.IsExpanded,"Collapsed initial state");
-            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded && bar.Items["TreeExpand"].ToolTipText=="Развернуть все ветви","Plus expands collapsed branches");
-            bar.Items["TreeCollapse"].PerformClick();Require(!root.IsExpanded && bar.Items["TreeCollapse"].ToolTipText=="Свернуть все ветви","Minus collapses expanded branches");
-            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded,"Repeated plus expands again");
+            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded && bar.Items["TreeExpand"].ToolTipText=="Развернуть все ветви","Down-arrow expands collapsed branches");
+            bar.Items["TreeCollapse"].PerformClick();Require(!root.IsExpanded && bar.Items["TreeCollapse"].ToolTipText=="Свернуть все ветви","Up-arrow collapses expanded branches");
+            bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded,"Repeated down-arrow expands again");
             var refresh=typeof(OutlookPaneControl).GetEvent("RefreshRequested",Internal);
             int requested=0;Action callback=()=>requested++;
             refresh.GetAddMethod(true).Invoke(pane,new object[]{callback});
