@@ -36,9 +36,9 @@ jobs:
           test -s "$output/OfficeLink_Word_Setup.exe"
           test -s "$output/OfficeLink_Outlook_Setup.exe"
 
-      - name: Compile isolated Office Tools Add-in candidate against 4.5 API
+      - name: Compile isolated Word candidate against 4.5 API (Outlook UI targets 4.8 on Windows)
         run: |
-          for host in Word Outlook; do
+          for host in Word; do
             if [ "$host" = Word ]; then source=Support/Word/Source/NikaS.WordLinks.cs; else source=Support/Outlook/NikaS.OfficeLinks.cs; fi
             tree=(); if [ "$host" = Outlook ]; then tree=(Support/Unified/Tree/*.cs); fi
             mcs -sdk:4.5 -langversion:5 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_MONO_CHECK -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs Support/Unified/AddinSettings.cs Support/Unified/RibbonIcons.cs "${tree[@]}"
@@ -124,5 +124,6 @@ jobs:
             ${{ runner.temp }}/office-tools-addin-candidate/Settings-Header.png
             ${{ runner.temp }}/office-tools-addin-candidate/Icon-*.png
             ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Tree-Glyph-*.png
           if-no-files-found: error
           retention-days: 7

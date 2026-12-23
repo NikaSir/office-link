@@ -23,6 +23,7 @@ namespace OfficeTools.Unified.Tree
         private const int Outgoing = 2;
         private const int ReadConfirmed = 3;
         private const int IconWidth = 28;
+        private const int MessageGlyphCount = 15; // 0..6 base glyphs; 7..14 subject markers
         private const int IconHeight = 18;
         private const int PaneInset = 6;
         private const int DockLeft = 0;
@@ -387,11 +388,21 @@ namespace OfficeTools.Unified.Tree
             int meetingImage = ConversationMeeting.ImageIndex(message.MeetingStatus);
             if (meetingImage != 0)
                 return meetingImage;
-            if (message.Direction == PaneDirection.Incoming)
-                return Incoming;
-            if (message.Direction == PaneDirection.Outgoing)
-                return message.IsReadConfirmed ? ReadConfirmed : Outgoing;
-            return NeutralEnvelope;
+            int direction=message.Direction==PaneDirection.Incoming?Incoming:
+                message.Direction==PaneDirection.Outgoing?(message.IsReadConfirmed?ReadConfirmed:Outgoing):NeutralEnvelope;
+            int marker=SubjectMarker(message.Subject);
+            return marker==0?direction:7+direction*2+marker-1;
+        }
+
+        // Presentation only: a subject prefix is not proof of an actual reply/forward action.
+        private static int SubjectMarker(string subject)
+        {
+            string value=(subject??"").TrimStart();
+            foreach(string prefix in new[]{"RE:","ОТВ:","Ответ:"})
+                if(value.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return 1;
+            foreach(string prefix in new[]{"FW:","FWD:","ПЕР:","Пересылка:"})
+                if(value.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return 2;
+            return 0;
         }
 
         private string DescribeMessage(PaneMessage message)
@@ -412,6 +423,11 @@ namespace OfficeTools.Unified.Tree
                     ? "Исходящее, прочтение подтверждено" : "Исходящее");
             else if (meeting.Length == 0)
                 parts.Add("Направление письма не определено");
+            if(meeting.Length==0){
+                int marker=SubjectMarker(message.Subject);
+                if(marker==1)parts.Add("Тема с префиксом ответа");
+                if(marker==2)parts.Add("Тема с префиксом пересылки");
+            }
             if (message.IsUnread)
                 parts.Add("Непрочитанное");
             if (message.ParentInferred)
@@ -481,34 +497,23 @@ namespace OfficeTools.Unified.Tree
             tree.ItemHeight = Math.Max(tree.Font.Height + 4, (int)Math.Round(24 * scale));
             bool highContrast = SystemInformation.HighContrast;
             bool dark = tree.BackColor.GetBrightness() < 0.4f;
-            Color incoming = highContrast ? tree.ForeColor : dark ? Color.FromArgb(104, 239, 254) : Color.FromArgb(0, 141, 174);
-            Color outgoing = highContrast ? tree.ForeColor : dark ? Color.FromArgb(111, 131, 255) : Color.FromArgb(46, 45, 165);
+            Color incoming = highContrast ? tree.ForeColor : dark ? Color.FromArgb(104, 239, 254) : Color.FromArgb(35,124,158);
+            Color outgoing = highContrast ? tree.ForeColor : dark ? Color.FromArgb(116,218,162) : Color.FromArgb(54,132,90);
             Color confirmed = highContrast ? tree.ForeColor : dark ? Color.FromArgb(93, 219, 145) : Color.FromArgb(17, 129, 63);
             Color declined = highContrast ? tree.ForeColor : dark ? Color.FromArgb(255, 139, 137) : Color.FromArgb(179, 46, 49);
             var next = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = size };
             try
             {
-                using (var strip = new Bitmap(ConversationMeeting.ImageCount * size.Width, size.Height, PixelFormat.Format32bppArgb))
+                using (var strip = new Bitmap(MessageGlyphCount * size.Width, size.Height, PixelFormat.Format32bppArgb))
                 using (var graphics = Graphics.FromImage(strip))
-                using (var incomingPen = GlyphPen(incoming))
-                using (var outgoingPen = GlyphPen(outgoing))
-                using (var confirmation = GlyphPen(confirmed))
                 {
                     graphics.SmoothingMode = SmoothingMode.AntiAlias;
                     graphics.ScaleTransform(size.Width / (float)IconWidth, size.Height / (float)IconHeight);
-                    ConversationMeeting.DrawNeutralEnvelope(graphics, tree.ForeColor);
-                    GraphicsState unshifted = graphics.Save();
-                    graphics.TranslateTransform(IconWidth, 0);
-                    graphics.DrawLine(incomingPen, 4, 14, 14, 4);
-                    graphics.DrawLines(incomingPen, new[] { new Point(4, 7), new Point(4, 14), new Point(11, 14) });
-                    for (int i = Outgoing; i <= ReadConfirmed; i++)
-                    {
-                        graphics.TranslateTransform(IconWidth, 0);
-                        graphics.DrawLine(outgoingPen, 4, 14, 14, 4);
-                        graphics.DrawLines(outgoingPen, new[] { new Point(7, 4), new Point(14, 4), new Point(14, 11) });
-                    }
-                    graphics.DrawLines(confirmation, new[] { new Point(18, 10), new Point(21, 13), new Point(26, 6) });
-                    graphics.Restore(unshifted);
+                    Color reply=highContrast?tree.ForeColor:dark?Color.FromArgb(201,170,255):Color.FromArgb(121,88,170);
+                    Color forward=highContrast?tree.ForeColor:dark?Color.FromArgb(255,199,129):Color.FromArgb(169,107,37);
+                    for(int i=0;i<4;i++)DrawMessageGlyph(graphics,i,i,0,tree.ForeColor,incoming,outgoing,confirmed,reply,forward);
+                    for(int i=0;i<4;i++)for(int marker=1;marker<=2;marker++)
+                        DrawMessageGlyph(graphics,7+i*2+marker-1,i,marker,tree.ForeColor,incoming,outgoing,confirmed,reply,forward);
                     ConversationMeeting.DrawGlyphs(graphics, tree.ForeColor, confirmed, declined);
                     // Force creation of the native list so it copies pixels before the bitmap is disposed.
                     if (next.Handle != IntPtr.Zero)
@@ -524,6 +529,41 @@ namespace OfficeTools.Unified.Tree
             if (icons != null)
                 icons.Dispose();
             icons = next;
+        }
+
+        private static void DrawMessageGlyph(Graphics g,int index,int direction,int marker,Color ink,Color incoming,Color outgoing,Color confirmed,Color reply,Color forward)
+        {
+            var state=g.Save();
+            g.TranslateTransform(index*IconWidth,0);
+            using(var pen=GlyphPen(direction==Incoming?incoming:direction>=Outgoing?outgoing:ink))
+            {
+                if(direction>=Outgoing){
+                    // Outgoing: contour paper plane.
+                    g.DrawLines(pen,new[]{new PointF(2,7),new PointF(16,2),new PointF(11,16),new PointF(8,10),new PointF(2,7)});
+                    g.DrawLine(pen,8,10,16,2);
+                }else{
+                    // Incoming: contour envelope; unknown remains neutral gray.
+                    g.DrawRectangle(pen,2,4,14,10);
+                    g.DrawLines(pen,new[]{new PointF(2,5),new PointF(9,10),new PointF(16,5)});
+                }
+                if(direction==ReadConfirmed){
+                    pen.Color=confirmed;
+                    float x=marker==0?18:10;
+                    float y=marker==0?9:13;
+                    g.DrawLines(pen,new[]{new PointF(x,y),new PointF(x+2,y+2),new PointF(x+5,y-3)});
+                }
+                if(marker!=0){
+                    pen.Color=marker==1?reply:forward;
+                    if(marker==1){
+                        g.DrawLines(pen,new[]{new PointF(19,8),new PointF(25,8),new PointF(26,10),new PointF(26,13)});
+                        g.DrawLines(pen,new[]{new PointF(22,5),new PointF(19,8),new PointF(22,11)});
+                    }else{
+                        g.DrawLines(pen,new[]{new PointF(19,13),new PointF(19,10),new PointF(21,8),new PointF(26,8)});
+                        g.DrawLines(pen,new[]{new PointF(23,5),new PointF(26,8),new PointF(23,11)});
+                    }
+                }
+            }
+            g.Restore(state);
         }
 
         private static Pen GlyphPen(Color color)

@@ -72,7 +72,7 @@ namespace OfficeTools.Unified.Tree
 
         internal static void DrawGlyphs(Graphics graphics, Color glyph, Color accepted, Color declined)
         {
-            using (var calendar = new Pen(glyph, 1.6f))
+            using (var calendar = new Pen(glyph, 1.5f) { LineJoin=LineJoin.Round, StartCap=LineCap.Round, EndCap=LineCap.Round })
             using (var check = new Pen(accepted, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
             using (var cross = new Pen(declined, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
@@ -83,6 +83,8 @@ namespace OfficeTools.Unified.Tree
                     graphics.DrawLine(calendar, x + 3, 8, x + 15, 8);
                     graphics.DrawLine(calendar, x + 6, 3, x + 6, 6);
                     graphics.DrawLine(calendar, x + 12, 3, x + 12, 6);
+                    graphics.DrawLine(calendar, x + 6, 11, x + 7, 11);
+                    graphics.DrawLine(calendar, x + 11, 11, x + 12, 11);
                 }
                 int acceptedX = AcceptedImage * GlyphWidth;
                 graphics.DrawLines(check, new[] { new Point(acceptedX + 18, 10),

@@ -61,6 +61,18 @@ internal static class PaneTrialChecks {
             var c=New(asm.GetType("OfficeTools.Unified.Tree.PaneConversation"),"",nodes,1,null,Enum.Parse(asm.GetType("OfficeTools.Unified.Tree.PaneReplyStatus"),"None"),false);
             typeof(OutlookPaneControl).GetMethod("SetConversation",Internal).Invoke(pane,new[]{c});Application.DoEvents();
             var root=tree.Nodes[0];
+            var imageFor=typeof(OutlookPaneControl).GetMethod("ImageFor",BindingFlags.Static|BindingFlags.NonPublic);
+            var incoming=Enum.Parse(dir,"Incoming");var outgoing=Enum.Parse(dir,"Outgoing");var none=Enum.Parse(meeting,"None");
+            Func<string,object,object> msg=(subject,direction)=>New(type,1,null,"AA","CC","Анна",subject,"Входящие",new DateTime(2026,12,23),direction,false,false,false,false,none);
+            int i0=(int)imageFor.Invoke(null,new[]{msg("Письмо",incoming)});
+            int i1=(int)imageFor.Invoke(null,new[]{msg("RE: Письмо",incoming)});
+            int i2=(int)imageFor.Invoke(null,new[]{msg("FW: Письмо",incoming)});
+            int i3=(int)imageFor.Invoke(null,new[]{msg("Письмо",outgoing)});
+            Require(new[]{i0,i1,i2,i3}.Distinct().Count()==4,"Distinct incoming, outgoing, reply and forward glyphs");
+            Require(new[]{i0,i1,i2,i3}.All(i=>i>=0&&i<tree.ImageList.Images.Count),"Every glyph index is rendered");
+            for(int i=0;i<tree.ImageList.Images.Count;i++){
+                using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
+            }
             bar.Items["TreeExpand"].PerformClick();Require(root.IsExpanded,"Expand command must expand branches");
             bar.Items["TreeCollapse"].PerformClick();Require(!root.IsExpanded,"Collapse command must collapse branches");
             var refresh=typeof(OutlookPaneControl).GetEvent("RefreshRequested",Internal);
