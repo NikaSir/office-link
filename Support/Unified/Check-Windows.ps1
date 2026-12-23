@@ -82,7 +82,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         }
     }
     $render = $asm.GetType("OfficeTools.Unified.RibbonIcons",$true).GetMethod("Render",[Reflection.BindingFlags]"Static,NonPublic")
-    $iconIds = @("OfficeTools1C","OfficeToolsFile","OfficeToolsFolder","OfficeToolsTree","OfficeToolsAgenda","OfficeToolsSettings","TreeExpand","TreeCollapse","TreeRefresh")
+    $iconIds = @("OfficeTools1C","OfficeToolsFile","OfficeToolsFolder","OfficeToolsTree","OfficeToolsAgenda","OfficeToolsSettings","TreeExpand","TreeCollapse","TreeRefresh","TreeAttachments")
     foreach ($size in @(16,20,24,32)) {
         $hashes = @{}
         foreach ($name in $iconIds) {

@@ -55,6 +55,7 @@ namespace OfficeTools.Unified.Tree
         private readonly ToolStripButton expand = Command("TreeExpand", "Развернуть все ветви");
         private readonly ToolStripButton collapse = Command("TreeCollapse", "Свернуть все ветви");
         private readonly ToolStripButton refresh = Command("TreeRefresh", "Обновить переписку");
+        private readonly ToolStripButton attachments = Command("TreeAttachments", "Вложения переписки");
         private readonly ToolTip tips = new ToolTip();
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
         private readonly Timer optionsPoll = new Timer { Interval = 1000 };
@@ -70,6 +71,7 @@ namespace OfficeTools.Unified.Tree
         internal event Action<string, string> OpenMail;
         internal event Action<string, string> SelectMail;
         internal event Action RefreshRequested;
+        internal event Action AttachmentsRequested;
 
         internal Color SelectionBackground
         {
@@ -97,10 +99,11 @@ namespace OfficeTools.Unified.Tree
 
             content.Controls.Add(tree);
             content.Controls.Add(status);
-            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh });
+            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh, attachments });
             expand.Click += delegate { tree.ExpandAll(); };
             collapse.Click += delegate { tree.CollapseAll(); };
             refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) handler(); };
+            attachments.Click += delegate { var handler = AttachmentsRequested; if(handler != null) handler(); };
             content.Controls.Add(commands);
             Controls.Add(content);
 
@@ -158,7 +161,7 @@ namespace OfficeTools.Unified.Tree
             int size=Math.Max(16,(int)Math.Round(20*DeviceDpi/96f));
 #endif
             commands.ImageScalingSize=new Size(size,size);
-            foreach(ToolStripButton button in new[]{expand,collapse,refresh})
+            foreach(ToolStripButton button in new[]{expand,collapse,refresh,attachments})
             {
                 var old=button.Image;
                 button.Image=OfficeTools.Unified.RibbonIcons.Render(button.Name,size);
@@ -310,9 +313,21 @@ namespace OfficeTools.Unified.Tree
                 tree.EndUpdate();
             }
             tree.Visible = nodes.Count > 0;
-            expand.Enabled = collapse.Enabled = nodes.Count > 0;
+            expand.Enabled = collapse.Enabled = attachments.Enabled = nodes.Count > 0;
             if (tree.IsHandleCreated)
                 SendMessage(tree.Handle, WmHorizontalScroll, new IntPtr(ScrollLeft), IntPtr.Zero);
+        }
+
+        internal void ShowAttachments(PaneConversation conversation)
+        {
+            using(var dialog=new AttachmentRegistry(conversation))
+            {
+                if(dialog.ShowDialog(this)==DialogResult.OK && dialog.Source!=null)
+                {
+                    var handler=OpenMail;
+                    if(handler!=null)handler(dialog.Source.EntryId,dialog.Source.StoreId);
+                }
+            }
         }
 
         private static bool WouldCreateCycle(TreeNode node, TreeNode parent)
@@ -518,7 +533,7 @@ namespace OfficeTools.Unified.Tree
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) foreach(ToolStripButton button in new[]{expand,collapse,refresh}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
+            if (disposing) foreach(ToolStripButton button in new[]{expand,collapse,refresh,attachments}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
             base.Dispose(disposing);
             if (disposing)
             {

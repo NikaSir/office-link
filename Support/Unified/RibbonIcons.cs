@@ -76,6 +76,9 @@ namespace OfficeTools.Unified
                         g.DrawLine(accent,9,16,23,16);
                         if(id=="TreeExpand")g.DrawLine(accent,16,9,16,23);
                         break;
+                    case "TreeAttachments":
+                        g.DrawArc(p,7,3,18,24,0,180);g.DrawArc(p,11,6,10,16,180,180);
+                        g.DrawLine(p,7,15,7,8);g.DrawLine(accent,21,14,21,22);break;
                     case "TreeRefresh":
                         g.DrawArc(accent,6,6,20,20,35,285);
                         g.DrawLines(accent,new[]{new PointF(26,4),new PointF(26,13),new PointF(17,13)});break;

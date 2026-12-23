@@ -35,7 +35,7 @@ namespace OfficeTools.Unified.Tree
             this.executable = executable;
         }
 
-        internal async Task<PaneReadResult> ReadAsync(string entryId, string storeId)
+        internal async Task<PaneReadResult> ReadAsync(string entryId, string storeId, bool attachments = false)
         {
             if (!OutlookPaneProtocol.IsValidId(entryId) || !OutlookPaneProtocol.IsValidId(storeId))
                 throw new ArgumentException("The selected Outlook item must have valid identifiers.");
@@ -45,7 +45,7 @@ namespace OfficeTools.Unified.Tree
                 using (var cancellation = new CancellationTokenSource())
                 {
                     CancellationToken token = cancellation.Token;
-                    Task<PaneConversation> read = Task.Run(() => Exchange(entryId, storeId, token), token);
+                    Task<PaneConversation> read = Task.Run(() => Exchange(entryId, storeId, token,attachments), token);
                     if (await Task.WhenAny(read, Task.Delay(RequestTimeout, token)).ConfigureAwait(false) == read)
                     {
                         cancellation.Cancel();
@@ -84,14 +84,15 @@ namespace OfficeTools.Unified.Tree
             task.ContinueWith(fault => GC.KeepAlive(fault.Exception), TaskContinuationOptions.OnlyOnFaulted);
         }
 
-        private PaneConversation Exchange(string entryId, string storeId, CancellationToken token)
+        private PaneConversation Exchange(string entryId, string storeId, CancellationToken token,bool attachments)
         {
             Process active = GetOrStartWorker(token);
             if (active == null)
                 return PaneConversation.Message("Панель переписки закрыта.");
             token.ThrowIfCancellationRequested();
-            OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId);
-            PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream);
+            byte version=attachments?OutlookPaneProtocol.AttachmentVersion:OutlookPaneProtocol.CurrentVersion;
+            OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId,version);
+            PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream,version);
             if (result == null)
                 throw new EndOfStreamException();
             return result;

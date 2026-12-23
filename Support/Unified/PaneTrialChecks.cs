@@ -48,6 +48,21 @@ internal static class PaneTrialChecks {
             int attachmentRequests=0;Action attachmentCallback=()=>attachmentRequests++;
             attachmentEvent.GetAddMethod(true).Invoke(pane,new object[]{attachmentCallback});
             bar.Items["TreeAttachments"].PerformClick();Require(attachmentRequests==1,"Registry button must trigger an explicit attachment request");
+            var attachmentType=asm.GetType("OfficeTools.Unified.Tree.PaneAttachment",true);
+            var records=Array.CreateInstance(attachmentType,4);
+            records.SetValue(New(attachmentType,1,"Документ.pdf",100L,new string('a',64)),0);
+            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('a',64)),1);
+            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('b',64)),2);
+            records.SetValue(New(attachmentType,1,"Другой.pdf",100L,""),3);
+            c.GetType().GetField("Attachments",Internal).SetValue(c,records);
+            using(var registry=(Form)New(asm.GetType("OfficeTools.Unified.Tree.AttachmentRegistry"),c)){
+                var list=registry.Controls.Find("AttachmentList",true).OfType<ListView>().Single();
+                Require(list.Items.Count==3,"Only identical confirmed SHA-256 may be hidden");
+                registry.Controls.Find("HideDuplicates",true).OfType<CheckBox>().Single().Checked=false;
+                Require(list.Items.Count==4,"All original sources must be available");
+                registry.Controls.Find("AttachmentFilter",true).OfType<TextBox>().Single().Text="Другой";
+                Require(list.Items.Count==1,"Registry filtering must find the file");
+            }
         }
         return 0;
     }

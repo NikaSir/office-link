@@ -62,6 +62,7 @@ namespace OfficeTools.Unified.Tree
         private long pendingLayoutChange;
         private int lastDockPosition;
         private bool hasSelection;
+        private bool wantAttachments;
         private bool listeningFolder;
         private bool listeningSelection;
         private bool listeningClose;
@@ -93,6 +94,7 @@ namespace OfficeTools.Unified.Tree
             view.OpenMail += OpenMail;
             view.SelectMail += SelectMail;
             view.RefreshRequested += RefreshSelection;
+            view.AttachmentsRequested += RequestAttachments;
             view.Disposed += OnViewDisposed;
             view.SizeChanged += OnViewSizeChanged;
             listeningFolder = TryConnect(explorer, ExplorerEvents, ExplorerFolderSwitch, selectionChanged);
@@ -423,6 +425,15 @@ namespace OfficeTools.Unified.Tree
             ObserveSelection();
         }
 
+        private void RequestAttachments()
+        {
+            if(disposed||!visible||selectingMail||desired==null)return;
+            wantAttachments=true; requestVersion++; readRetries=0; ready=true;
+            debounce.Stop();
+            view.ShowNavigationError("Загрузка реестра вложений…");
+            ReadLatest();
+        }
+
         private void ObserveSelection()
         {
             if (disposed || !visible || selectingMail)
@@ -450,6 +461,7 @@ namespace OfficeTools.Unified.Tree
                 return;
 
             hasSelection = true;
+            wantAttachments=false;
             desired = next;
             requestVersion++;
             readRetries = 0;
@@ -481,7 +493,8 @@ namespace OfficeTools.Unified.Tree
             var client = worker ?? (worker = new PaneWorkerClient(executable));
             // Capture the selection before scheduling worker activity off Outlook's UI thread.
             Tuple<string, string> selection = desired;
-            Task<PaneReadResult> pending = Task.Run(() => client.ReadAsync(selection.Item1, selection.Item2));
+            bool registry=wantAttachments;
+            Task<PaneReadResult> pending = Task.Run(() => client.ReadAsync(selection.Item1, selection.Item2,registry));
             pending.ContinueWith(completed =>
             {
                 PaneReadResult result = null;
@@ -492,7 +505,7 @@ namespace OfficeTools.Unified.Tree
 
                 try
                 {
-                    view.BeginInvoke(new Action(() => CompleteRead(client, version, result)));
+                    view.BeginInvoke(new Action(() => CompleteRead(client, version, result,registry)));
                 }
                 catch (InvalidOperationException)
                 {
@@ -501,7 +514,7 @@ namespace OfficeTools.Unified.Tree
             }, TaskScheduler.Default);
         }
 
-        private void CompleteRead(PaneWorkerClient client, int version, PaneReadResult result)
+        private void CompleteRead(PaneWorkerClient client, int version, PaneReadResult result, bool registry)
         {
             if (disposed || !visible || !ReferenceEquals(client, worker))
                 return;
@@ -514,6 +527,17 @@ namespace OfficeTools.Unified.Tree
                     readRetries++;
                     debounce.Interval = RetryDelay * readRetries;
                     debounce.Start();
+                }
+                else if(registry)
+                {
+                    wantAttachments=false;
+                    if(result==null || result.Conversation==null || result.Conversation.Nodes.Length==0)
+                        view.ShowNavigationError(result==null||result.Conversation==null?"Не удалось загрузить реестр вложений.":result.Conversation.Status);
+                    else
+                    {
+                        view.SetConversation(result.Conversation);
+                        view.ShowAttachments(result.Conversation);
+                    }
                 }
                 else if (result == null)
                     view.SetStatus("Не удалось загрузить переписку Outlook.");
@@ -848,7 +872,7 @@ namespace OfficeTools.Unified.Tree
         {
             poll.Stop();
             debounce.Stop();
-            hasSelection = ready = reading = false;
+            hasSelection = ready = reading = wantAttachments = false;
             desired = null;
             requestVersion++;
             var previous = worker;
@@ -869,6 +893,7 @@ namespace OfficeTools.Unified.Tree
             view.OpenMail -= OpenMail;
             view.SelectMail -= SelectMail;
             view.RefreshRequested -= RefreshSelection;
+            view.AttachmentsRequested -= RequestAttachments;
             view.Disposed -= OnViewDisposed;
             view.SizeChanged -= OnViewSizeChanged;
             if (listeningFolder)
