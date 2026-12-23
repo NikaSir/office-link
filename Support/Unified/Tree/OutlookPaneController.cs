@@ -73,6 +73,7 @@ namespace OfficeTools.Unified.Tree
         private bool reading;
         private bool selectingMail;
         private bool disposed;
+        private CancellationTokenSource exportCancellation;
         private int requestVersion;
         private int readRetries;
 
@@ -95,6 +96,7 @@ namespace OfficeTools.Unified.Tree
             view.SelectMail += SelectMail;
             view.RefreshRequested += RefreshSelection;
             view.AttachmentsRequested += RequestAttachments;
+            view.ExportRequested += Export;
             view.Disposed += OnViewDisposed;
             view.SizeChanged += OnViewSizeChanged;
             listeningFolder = TryConnect(explorer, ExplorerEvents, ExplorerFolderSwitch, selectionChanged);
@@ -423,6 +425,30 @@ namespace OfficeTools.Unified.Tree
             if (disposed || !visible || selectingMail) return;
             hasSelection = false;
             ObserveSelection();
+        }
+
+        private void Export(ExportRequest request)
+        {
+            if(disposed||!visible)return;
+            if(exportCancellation!=null){MessageBox.Show(view,"Выгрузка уже выполняется.","Office Tools");return;}
+            var cancellation=new CancellationTokenSource();
+            exportCancellation=cancellation;
+            view.ShowNavigationError("Выгрузка переписки…");
+            var pending=PaneWorkerClient.ExportAsync(executable,request,cancellation.Token);
+            pending.ContinueWith(task=>{
+                ExportResult result=null;
+                if(task.Status==TaskStatus.RanToCompletion)result=task.Result;else GC.KeepAlive(task.Exception);
+                try{view.BeginInvoke(new Action(()=>{
+                    exportCancellation=null;
+                    cancellation.Dispose();
+                    if(disposed)return;
+                    string text=result==null?"Выгрузка не завершена. Проверьте выбранную папку: возможны частичные файлы и реестр. Повтор не выполнялся автоматически.":
+                        "Сохранено: "+result.Saved+"; дубликаты: "+result.Duplicates+"; ошибки: "+result.Failed+".\n"+result.Folder+
+                        (request.Partial?"\nИсходные данные неполные.":"");
+                    view.ShowNavigationError(result==null?"Выгрузка не завершена.":"Выгрузка завершена; см. реестр.");
+                    MessageBox.Show(view,text,"Выгрузка Office Tools",MessageBoxButtons.OK,result==null||result.Failed>0||request.Partial?MessageBoxIcon.Warning:MessageBoxIcon.Information);
+                }));}catch(InvalidOperationException){cancellation.Dispose();}
+            },TaskScheduler.Default);
         }
 
         private void RequestAttachments()
@@ -894,6 +920,8 @@ namespace OfficeTools.Unified.Tree
             view.SelectMail -= SelectMail;
             view.RefreshRequested -= RefreshSelection;
             view.AttachmentsRequested -= RequestAttachments;
+            view.ExportRequested -= Export;
+            if(exportCancellation!=null)try{exportCancellation.Cancel();}catch(ObjectDisposedException){}
             view.Disposed -= OnViewDisposed;
             view.SizeChanged -= OnViewSizeChanged;
             if (listeningFolder)

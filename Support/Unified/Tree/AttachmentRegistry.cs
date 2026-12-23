@@ -17,9 +17,13 @@ namespace OfficeTools.Unified.Tree
         private readonly TextBox filter=new TextBox { Name="AttachmentFilter", Width=220, AccessibleName="Поиск по вложениям" };
         private readonly NikaSSettingsCheckBox dedup=new NikaSSettingsCheckBox { Name="HideDuplicates", Text="Скрыть точные дубликаты", AutoSize=true, Checked=true };
         private readonly ListView list=new ListView { Name="AttachmentList", Dock=DockStyle.Fill, View=View.Details,
-            FullRowSelect=true, MultiSelect=false, HideSelection=false, BorderStyle=BorderStyle.FixedSingle, AccessibleName="Вложения переписки" };
+            FullRowSelect=true, MultiSelect=true, HideSelection=false, BorderStyle=BorderStyle.FixedSingle, AccessibleName="Вложения переписки" };
         private readonly Label summary=new Label { Dock=DockStyle.Top, AutoSize=true, Padding=new Padding(8,4,8,4) };
         private readonly NikaSSettingsButton open=new NikaSSettingsButton { Name="OpenSource", Text="Открыть исходное письмо", AutoSize=true, Enabled=false, Kind=NikaSSettingsButtonKind.Primary, MinimumSize=new Size(220,36) };
+        private readonly NikaSSettingsButton exportSelected=new NikaSSettingsButton{Name="ExportSelected",Text="Выгрузить выбранные",AutoSize=true,MinimumSize=new Size(160,34),Enabled=false};
+        private readonly NikaSSettingsButton exportAll=new NikaSSettingsButton{Name="ExportAll",Text="Выгрузить все",AutoSize=true,MinimumSize=new Size(125,34)};
+        private readonly Dictionary<ListViewItem,PaneAttachment> rowAttachments=new Dictionary<ListViewItem,PaneAttachment>();
+        internal ExportRequest Export {get;private set;}
         private readonly Icon ownedIcon;
         private readonly string colorMode;
         private bool dark, styled;
@@ -51,6 +55,7 @@ namespace OfficeTools.Unified.Tree
             filter.Width=230;filter.Margin=new Padding(0,4,16,4);
             dedup.Margin=new Padding(0,4,0,4);
             header.Controls.Add(searchLabel);header.Controls.Add(filter);header.Controls.Add(dedup);
+            header.Controls.Add(exportSelected);header.Controls.Add(exportAll);
             summary.Name="AttachmentSummary";summary.Dock=DockStyle.Fill;summary.Margin=Padding.Empty;summary.Padding=new Padding(0,4,0,8);
             list.Margin=Padding.Empty;list.ShowItemToolTips=true;
             list.Columns.Add("Имя файла",245);list.Columns.Add("Размер, КБ",90,HorizontalAlignment.Right);
@@ -65,8 +70,9 @@ namespace OfficeTools.Unified.Tree
             CancelButton=close;
             filter.TextChanged+=delegate{Rebuild();};dedup.CheckedChanged+=delegate{Rebuild();};
             list.ColumnClick+=(sender,args)=>{if(sortColumn==args.Column)descending=!descending;else{sortColumn=args.Column;descending=false;}Rebuild();};
-            list.SelectedIndexChanged+=delegate{open.Enabled=Selected()!=null;list.Invalidate();};
+            list.SelectedIndexChanged+=delegate{open.Enabled=Selected()!=null;exportSelected.Enabled=list.SelectedItems.Count>0;list.Invalidate();};
             open.Click+=delegate{OpenSelected();};list.DoubleClick+=delegate{OpenSelected();};
+            exportSelected.Click+=delegate{ChooseExport(false);};exportAll.Click+=delegate{ChooseExport(true);};
             list.DrawColumnHeader+=DrawHeader;
             list.DrawItem+=(sender,args)=>{if(!styled)args.DrawDefault=true;};
             list.DrawSubItem+=DrawCell;
@@ -151,6 +157,15 @@ namespace OfficeTools.Unified.Tree
             Bounds=new Rectangle(Math.Max(area.Left,Math.Min(Left,area.Right-width)),Math.Max(area.Top,Math.Min(Top,area.Bottom-height)),width,height);
         }
         protected override void Dispose(bool disposing){base.Dispose(disposing);if(disposing&&ownedIcon!=null)ownedIcon.Dispose();}
+        private void ChooseExport(bool all)
+        {
+            IEnumerable<PaneAttachment> rows=all?(IEnumerable<PaneAttachment>)conversation.Attachments:
+                list.SelectedItems.Cast<ListViewItem>().Where(i=>rowAttachments.ContainsKey(i)).Select(i=>rowAttachments[i]);
+            var requested=rows.ToArray();
+            var records=ExportUi.AttachmentRecords(requested,messages);
+            Export=ExportUi.Choose(this,records,dedup.Checked,conversation.IsPartial||conversation.AttachmentsPartial||records.Length!=requested.Length);
+            if(Export!=null){DialogResult=DialogResult.OK;Close();}
+        }
         private PaneMessage Selected()
         {
             if(list.SelectedItems.Count!=1)return null;
@@ -183,7 +198,7 @@ namespace OfficeTools.Unified.Tree
             });
             var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             list.BeginUpdate();try{
-                list.Items.Clear();
+                rowAttachments.Clear();list.Items.Clear();
                 foreach(var a in rows){
                     if(dedup.Checked&&a.Hash.Length==64&&!seen.Add(a.Hash))continue;
                     var m=messages[a.NodeId];
@@ -192,10 +207,10 @@ namespace OfficeTools.Unified.Tree
                     item.SubItems.Add(m.Date.ToString("dd.MM.yyyy HH:mm"));
                     item.SubItems.Add(m.Sender??"");
                     item.SubItems.Add(a.Hash.Length==64?Count(counts,a).ToString():"Не подтверждён");
-                    list.Items.Add(item);
+                    rowAttachments[item]=a;list.Items.Add(item);
                 }
             }finally{list.EndUpdate();}
-            open.Enabled=false;
+            open.Enabled=false;exportSelected.Enabled=false;exportAll.Enabled=conversation.Attachments.Any(a=>a.Index>0);
             summary.Text="Показано "+list.Items.Count+" из "+conversation.Attachments.Length+
                 (conversation.AttachmentsPartial||conversation.IsPartial?" · Неполные данные или SHA-256 недоступен":"")+
                 " · Встроенные изображения исключены";

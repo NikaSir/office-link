@@ -57,6 +57,8 @@ namespace OfficeTools.Unified.Tree
         private readonly ToolStripButton collapse = Command("TreeCollapse", "Свернуть все ветви");
         private readonly ToolStripButton refresh = Command("TreeRefresh", "Обновить переписку");
         private readonly ToolStripButton attachments = Command("TreeAttachments", "Вложения переписки");
+        private readonly ToolStripDropDownButton export = new ToolStripDropDownButton {Name="TreeExport",Text="Выгрузка переписки",AccessibleName="Выгрузка переписки",ToolTipText="Выгрузка переписки (MSG)",DisplayStyle=ToolStripItemDisplayStyle.Image};
+        private bool exportPartial;
         private readonly ToolTip tips = new ToolTip();
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
         private readonly Timer optionsPoll = new Timer { Interval = 1000 };
@@ -73,6 +75,7 @@ namespace OfficeTools.Unified.Tree
         internal event Action<string, string> SelectMail;
         internal event Action RefreshRequested;
         internal event Action AttachmentsRequested;
+        internal event Action<ExportRequest> ExportRequested;
 
         internal Color SelectionBackground
         {
@@ -100,11 +103,14 @@ namespace OfficeTools.Unified.Tree
 
             content.Controls.Add(tree);
             content.Controls.Add(status);
-            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh, attachments });
+            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh, attachments, export });
             expand.Click += delegate { tree.ExpandAll(); };
             collapse.Click += delegate { tree.CollapseAll(); };
             refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) handler(); };
             attachments.Click += delegate { var handler = AttachmentsRequested; if(handler != null) handler(); };
+            export.DropDownItems.Add("Выбранное письмо (MSG)",null,delegate{ChooseMessageExport(0);});
+            export.DropDownItems.Add("Выбранная ветвь (MSG)",null,delegate{ChooseMessageExport(1);});
+            export.DropDownItems.Add("Вся переписка (MSG)",null,delegate{ChooseMessageExport(2);});
             content.Controls.Add(commands);
             Controls.Add(content);
 
@@ -162,7 +168,7 @@ namespace OfficeTools.Unified.Tree
             int size=Math.Max(16,(int)Math.Round(20*DeviceDpi/96f));
 #endif
             commands.ImageScalingSize=new Size(size,size);
-            foreach(ToolStripButton button in new[]{expand,collapse,refresh,attachments})
+            foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,export})
             {
                 var old=button.Image;
                 button.Image=OfficeTools.Unified.RibbonIcons.Render(button.Name,size);
@@ -267,6 +273,7 @@ namespace OfficeTools.Unified.Tree
             mailMenu.Close();
             menuNode = null;
             conversationStatusText = statusText;
+            exportPartial=value!=null&&value.IsPartial;
             ShowNavigationError(null);
             tree.BeginUpdate();
             try
@@ -314,19 +321,37 @@ namespace OfficeTools.Unified.Tree
                 tree.EndUpdate();
             }
             tree.Visible = nodes.Count > 0;
-            expand.Enabled = collapse.Enabled = attachments.Enabled = nodes.Count > 0;
+            expand.Enabled = collapse.Enabled = attachments.Enabled = export.Enabled = nodes.Count > 0;
             if (tree.IsHandleCreated)
                 SendMessage(tree.Handle, WmHorizontalScroll, new IntPtr(ScrollLeft), IntPtr.Zero);
         }
 
+        private static IEnumerable<PaneMessage> Branch(TreeNode node)
+        {
+            if(node==null)yield break;
+            var message=node.Tag as PaneMessage;if(message!=null)yield return message;
+            foreach(TreeNode child in node.Nodes)foreach(var m in Branch(child))yield return m;
+        }
+        private void ChooseMessageExport(int scope)
+        {
+            var handler=ExportRequested;if(handler==null)return;
+            IEnumerable<PaneMessage> selected;
+            if(scope==2)selected=nodes.Values.Select(n=>n.Tag as PaneMessage);
+            else if(scope==1)selected=Branch(tree.SelectedNode);
+            else selected=new[]{tree.SelectedNode==null?null:tree.SelectedNode.Tag as PaneMessage};
+            var requested=selected.Where(m=>m!=null).OrderBy(m=>m.Date).ToArray();
+            var records=ExportUi.MessageRecords(requested);
+            var request=ExportUi.Choose(this,records,false,exportPartial||records.Length!=requested.Length);
+            if(request!=null)handler(request);
+        }
         internal void ShowAttachments(PaneConversation conversation)
         {
             using(var dialog=new AttachmentRegistry(conversation))
             {
-                if(dialog.ShowDialog(this)==DialogResult.OK && dialog.Source!=null)
+                if(dialog.ShowDialog(this)==DialogResult.OK)
                 {
-                    var handler=OpenMail;
-                    if(handler!=null)handler(dialog.Source.EntryId,dialog.Source.StoreId);
+                    if(dialog.Export!=null){var handler=ExportRequested;if(handler!=null)handler(dialog.Export);}
+                    else if(dialog.Source!=null){var handler=OpenMail;if(handler!=null)handler(dialog.Source.EntryId,dialog.Source.StoreId);}
                 }
             }
         }
@@ -573,7 +598,7 @@ namespace OfficeTools.Unified.Tree
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) foreach(ToolStripButton button in new[]{expand,collapse,refresh,attachments}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
+            if (disposing) foreach(ToolStripItem button in new ToolStripItem[]{expand,collapse,refresh,attachments,export}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
             base.Dispose(disposing);
             if (disposing)
             {

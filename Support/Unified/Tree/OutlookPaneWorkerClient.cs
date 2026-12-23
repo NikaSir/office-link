@@ -79,6 +79,45 @@ namespace OfficeTools.Unified.Tree
             }
         }
 
+        internal static async Task<ExportResult> ExportAsync(string executable,ExportRequest request,CancellationToken cancel)
+        {
+            ExportWire.Validate(request);
+            using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+                timeout.CancelAfter(TimeSpan.FromMinutes(5));
+                var token=timeout.Token;
+                try{
+                    return await Task.Run(()=>{
+                        token.ThrowIfCancellationRequested();
+                        using(var package=OutlookPackageTrust.OpenVerifiedTicker(executable)){
+                            string arguments;
+                            using(var outlook=Process.GetCurrentProcess())arguments=ExportRequest.Switch+" "+outlook.Id.ToString(CultureInfo.InvariantCulture);
+                            var start=new ProcessStartInfo(package.ExePath,arguments){
+                                WorkingDirectory=Path.GetDirectoryName(package.ExePath),UseShellExecute=false,CreateNoWindow=true,
+                                RedirectStandardInput=true,RedirectStandardOutput=true
+                            };
+                            using(var child=Process.Start(start)){
+                                if(child==null)throw new IOException("Export worker not started.");
+                                using(token.Register(()=>{try{if(!child.HasExited)child.Kill();}catch(InvalidOperationException){}catch(Win32Exception){}})){
+                                    token.ThrowIfCancellationRequested();
+                                    ExportWire.WriteRequest(child.StandardInput.BaseStream,request);
+                                    var result=ExportWire.ReadResult(child.StandardOutput.BaseStream);
+                                    if(!child.WaitForExit(3000)||child.ExitCode!=0)throw new IOException("Export worker failed.");
+                                    if(result.Saved<0||result.Duplicates<0||result.Failed<0||
+                                        (long)result.Saved+result.Duplicates+result.Failed!=request.Records.Length)
+                                        throw new InvalidDataException("Invalid export result.");
+                                    return result;
+                                }
+                            }
+                        }
+                    },token).ConfigureAwait(false);
+                }catch(Exception error){
+                    if(error is IOException||error is InvalidDataException||error is InvalidOperationException||error is ArgumentException||
+                        error is UnauthorizedAccessException||error is Win32Exception||error is OperationCanceledException||error is OutlookPackageTrustException)return null;
+                    throw;
+                }
+            }
+        }
+
         private static void IgnoreFailure(Task task)
         {
             task.ContinueWith(fault => GC.KeepAlive(fault.Exception), TaskContinuationOptions.OnlyOnFaulted);
@@ -90,7 +129,7 @@ namespace OfficeTools.Unified.Tree
             if (active == null)
                 return PaneConversation.Message("Панель переписки закрыта.");
             token.ThrowIfCancellationRequested();
-            byte version=attachments?OutlookPaneProtocol.AttachmentVersion:OutlookPaneProtocol.CurrentVersion;
+            byte version=attachments?OutlookPaneProtocol.IndexedAttachmentVersion:OutlookPaneProtocol.CurrentVersion;
             OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId,version);
             PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream,version);
             if (result == null)

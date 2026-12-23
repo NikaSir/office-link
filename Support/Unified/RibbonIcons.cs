@@ -88,6 +88,9 @@ namespace OfficeTools.Unified
                             clip.AddLine(11,21,23,9);
                             p.Width=2.2f;g.DrawPath(p,clip);
                         }break;
+                    case "TreeExport":
+                        g.DrawRectangle(p,5,5,16,22);g.DrawLine(p,8,11,17,11);g.DrawLine(p,8,16,15,16);
+                        g.DrawLine(accent,17,22,29,22);g.DrawLines(accent,new[]{new PointF(24,17),new PointF(29,22),new PointF(24,27)});break;
                     case "TreeRefresh":
                         g.DrawArc(accent,6,6,20,20,35,285);
                         g.DrawLines(accent,new[]{new PointF(26,4),new PointF(26,13),new PointF(17,13)});break;

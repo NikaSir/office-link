@@ -98,20 +98,23 @@ internal static class PaneTrialChecks {
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
             Require(bar.Items.Cast<ToolStripItem>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
             Require(bar.Items["TreeAttachments"]!=null && bar.Items["TreeAttachments"].Enabled,"Attachment registry must be available for a populated tree");
+            Require(bar.Items["TreeExport"] is ToolStripDropDownButton && ((ToolStripDropDownButton)bar.Items["TreeExport"]).DropDownItems.Count==3,"MSG export scope commands");
             var attachmentEvent=typeof(OutlookPaneControl).GetEvent("AttachmentsRequested",Internal);
             int attachmentRequests=0;Action attachmentCallback=()=>attachmentRequests++;
             attachmentEvent.GetAddMethod(true).Invoke(pane,new object[]{attachmentCallback});
             bar.Items["TreeAttachments"].PerformClick();Require(attachmentRequests==1,"Registry button must trigger an explicit attachment request");
             var attachmentType=asm.GetType("OfficeTools.Unified.Tree.PaneAttachment",true);
             var records=Array.CreateInstance(attachmentType,4);
-            records.SetValue(New(attachmentType,1,"Документ.pdf",100L,new string('a',64)),0);
-            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('a',64)),1);
-            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('b',64)),2);
-            records.SetValue(New(attachmentType,1,"Другой.pdf",100L,""),3);
+            records.SetValue(New(attachmentType,1,"Документ.pdf",100L,new string('a',64),1),0);
+            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('a',64),1),1);
+            records.SetValue(New(attachmentType,2,"Документ.pdf",100L,new string('b',64),2),2);
+            records.SetValue(New(attachmentType,1,"Другой.pdf",100L,"",2),3);
             c.GetType().GetField("Attachments",Internal).SetValue(c,records);
             using(var registry=(Form)New(asm.GetType("OfficeTools.Unified.Tree.AttachmentRegistry"),c,"light",false)){
                 var list=registry.Controls.Find("AttachmentList",true).OfType<ListView>().Single();
                 Require(list.Items.Count==3,"Only identical confirmed SHA-256 may be hidden");
+                Require(registry.Controls.Find("ExportAll",true).OfType<Button>().Single().Enabled,"Indexed attachment export command");
+                Require(list.MultiSelect,"Multiple attachment rows may be selected");
                 registry.Controls.Find("HideDuplicates",true).OfType<CheckBox>().Single().Checked=false;
                 Require(list.Items.Count==4,"All original sources must be available");
                 registry.Controls.Find("AttachmentFilter",true).OfType<TextBox>().Single().Text="Другой";
