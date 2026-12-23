@@ -99,11 +99,13 @@ namespace OfficeTools.Unified
                         }break;
                     case "TreeExportMail":
                         // One uninterrupted envelope, no miniature export arrow.
+                        g.SmoothingMode=SmoothingMode.None;
                         p.Width=2.0f; p.Color=blue;
                         Envelope(g,p,fill,3,7,26,18);
                         break;
                     case "TreeExportBranch":
                         // A fork: one root, two child nodes. Large open nodes, no overlapping glyphs.
+                        g.SmoothingMode=SmoothingMode.None;
                         p.Width=2.0f; accent.Width=2.0f;
                         g.DrawLine(p,8,10,8,25);
                         g.DrawLine(p,8,16,19,16);
@@ -114,6 +116,7 @@ namespace OfficeTools.Unified
                         break;
                     case "TreeExportAll":
                         // The whole tree: three levels of a list, without stacked envelopes.
+                        g.SmoothingMode=SmoothingMode.None;
                         p.Width=2.0f; accent.Width=2.0f;
                         g.DrawLine(accent,4,5,4,26);
                         g.DrawLine(accent,4,8,10,8);
@@ -125,6 +128,7 @@ namespace OfficeTools.Unified
                         break;
                     case "TreeExportArchive":
                         // Archive box with clear lid and label; one silhouette.
+                        g.SmoothingMode=SmoothingMode.None;
                         p.Width=2.0f; accent.Width=2.0f; accent.Color=amber;
                         g.DrawRectangle(p,6,12,20,16);
                         g.DrawRectangle(accent,4,5,24,7);

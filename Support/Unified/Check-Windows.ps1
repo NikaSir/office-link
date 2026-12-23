@@ -107,7 +107,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
                     $key = [Convert]::ToBase64String($stream.ToArray())
                     if($hashes.ContainsKey($key)){throw "Duplicate command glyph: $name"}
                     $hashes[$key]=$name
-                    if ($name -like "TreeExport*" -and ($solid -lt 6 -or $visible -gt $size*$size*0.55)) {throw "Export glyph lacks a strong open outline: $name at $size pixels"}
+                    if ($name -like "TreeExport*" -and ($solid -lt 6 -or $visible -gt $size*$size*0.55)) {throw "Export glyph lacks a strong open outline: $name at $size pixels (solid=$solid visible=$visible)"}
                     if ($hostName -eq "Outlook" -and $name -like "TreeExport*") {$bitmap.Save((Join-Path $out ("Icon-"+$name+"-"+$size+".png")),[Drawing.Imaging.ImageFormat]::Png)}
                     if($hostName -eq "Outlook" -and $size -eq 32){$bitmap.Save((Join-Path $out ("Icon-"+$name+".png")),[Drawing.Imaging.ImageFormat]::Png)}
                 } finally {$stream.Dispose()}
