@@ -43,6 +43,11 @@ internal static class PaneTrialChecks {
             refresh.GetAddMethod(true).Invoke(pane,new object[]{callback});
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
             Require(bar.Items.Cast<ToolStripItem>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
+            Require(bar.Items["TreeAttachments"]!=null && bar.Items["TreeAttachments"].Enabled,"Attachment registry must be available for a populated tree");
+            var attachmentEvent=typeof(OutlookPaneControl).GetEvent("AttachmentsRequested",Internal);
+            int attachmentRequests=0;Action attachmentCallback=()=>attachmentRequests++;
+            attachmentEvent.GetAddMethod(true).Invoke(pane,new object[]{attachmentCallback});
+            bar.Items["TreeAttachments"].PerformClick();Require(attachmentRequests==1,"Registry button must trigger an explicit attachment request");
         }
         return 0;
     }
