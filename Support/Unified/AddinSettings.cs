@@ -13,6 +13,8 @@ namespace OfficeTools.Unified
         internal bool Outlook1C = true, OutlookFiles = true, Word1C = true, WordFiles = true, Tree = true, Agenda = true;
         internal string Theme = "system";
         internal const string Version = "1";
+        internal const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
+        internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         internal static string DirectoryPath
         {
             get
@@ -77,8 +79,8 @@ namespace OfficeTools.Unified
         internal static bool? LegacyTreePreference()
         {
             using(var root=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
-            using(var key=root.OpenSubKey(ModuleCommands.UnifiedRibbon))
-                return key==null||!Equals(key.GetValue("OfficeToolsAddinOwner"),ModuleCommands.UnifiedOwner)?(bool?)null:Equals(key.GetValue("TreeExperimentEnabled"),1);
+            using(var key=root.OpenSubKey(UnifiedRibbon))
+                return key==null||!Equals(key.GetValue("OfficeToolsAddinOwner"),UnifiedOwner)?(bool?)null:Equals(key.GetValue("TreeExperimentEnabled"),1);
         }
         internal static AddinSettings ReadFromDirectory(string directory,bool legacyChoice)
         {

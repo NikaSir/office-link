@@ -16,8 +16,8 @@ namespace OfficeTools.Unified
     // user-editable checksum file or a key supplied by the package itself.
     internal static class ModuleCommands
     {
-        internal const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
-        internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
+        internal const string UnifiedRibbon = AddinSettings.UnifiedRibbon;
+        internal const string UnifiedOwner = AddinSettings.UnifiedOwner;
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
         internal const string TickerExe = "99f58d9abe67ea3a5a385cea0f8238643f4b4a732f07d6d9c9a6b0ef31ff82a1";
