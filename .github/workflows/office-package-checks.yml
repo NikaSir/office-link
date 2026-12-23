@@ -124,6 +124,7 @@ jobs:
             ${{ runner.temp }}/office-tools-addin-candidate/Settings-Header.png
             ${{ runner.temp }}/office-tools-addin-candidate/Icon-*.png
             ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png.txt
             ${{ runner.temp }}/office-tools-addin-candidate/Tree-Glyph-*.png
           if-no-files-found: error
           retention-days: 7

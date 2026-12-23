@@ -22,6 +22,7 @@ internal static class PaneTrialChecks {
         var open=registry.Controls.Find("OpenSource",true).Single();
         Require(list.Columns[4].Text=="Количество копий","Plain Russian column header");
         if(!SystemInformation.HighContrast) {
+            Require(header.Controls.OfType<Label>().Any(l=>l.Text==registry.Text&&l.Visible),"Visible NikaS title");
             Require(header.Visible&&header.BackColor==(dark?Color.FromArgb(0x49,0x3A,0x18):Color.FromArgb(255,233,168)),"NikaS header and theme");
             Require(list.OwnerDraw&&list.BackColor==(dark?Color.FromArgb(0x20,0x26,0x2E):Color.White),"Registry surface and header theme");
         }
@@ -34,8 +35,24 @@ internal static class PaneTrialChecks {
         Require(list.Height>20&&list.Top>=0,"List remains visible");
         registry.Size=new Size(1000,480);Application.DoEvents();
         using(var image=new Bitmap(registry.Width,registry.Height)){
-            registry.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
-            image.Save(System.IO.Path.Combine(output,dark?"Registry-Dark.png":"Registry-Light.png"));
+            if(list.Items.Count>0)list.Items[0].Selected=true;
+            registry.Activate();Application.DoEvents();System.Threading.Thread.Sleep(120);Application.DoEvents();
+            bool live=false;
+            try{
+                using(var g=Graphics.FromImage(image))g.CopyFromScreen(registry.Location,Point.Empty,image.Size);
+                var colors=new System.Collections.Generic.HashSet<int>();
+                for(int y=0;y<image.Height;y+=5)for(int x=0;x<image.Width;x+=5)colors.Add(image.GetPixel(x,y).ToArgb());
+                live=colors.Count>16;
+            }catch(System.ComponentModel.Win32Exception){}
+            if(!live)registry.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+            string name=dark?"Registry-Dark.png":"Registry-Light.png";
+            image.Save(System.IO.Path.Combine(output,name));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(output,name+".txt"),live?"screen capture":"control render (nonclient frame not verified)");
+            if(live&&!SystemInformation.HighContrast){
+                var expected=header.BackColor;
+                var pixel=image.GetPixel(3,25);
+                Require(Math.Abs(pixel.R-expected.R)<=4&&Math.Abs(pixel.G-expected.G)<=4&&Math.Abs(pixel.B-expected.B)<=4,"Live registry header reaches left margin");
+            }
         }
         registry.Close();
     }

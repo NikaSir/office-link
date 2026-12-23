@@ -128,7 +128,7 @@ namespace OfficeTools.Unified.Tree
             if(sizing||list.Columns.Count!=5||list.ClientSize.Width<=0)return;
             sizing=true;
             try{
-                int available=list.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+                int available=list.ClientSize.Width;
                 int[] minimum={Scale(180),Scale(92),Scale(145),Scale(150),Scale(150)};
                 for(int i=1;i<5;i++){
                     minimum[i]=Math.Max(minimum[i],TextRenderer.MeasureText(list.Columns[i].Text,list.Font).Width+Scale(14));
