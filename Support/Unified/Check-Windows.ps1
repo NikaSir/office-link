@@ -7,7 +7,7 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $refs = "${env:ProgramFiles(x86)}/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8"
 & "$PSScriptRoot/Build-Settings.ps1" $out
 $pin = (Resolve-Path (Join-Path $out 'SettingsCandidatePin.cs')).ProviderPath
-foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.WordLinks'),@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.OfficeLinks'))) {
+foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.OfficeLinks'),@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.WordLinks'))) {
     $hostName = $case[0]
     $dll = Join-Path $out "OfficeTools.Addin.$hostName.dll"
     $source = (Resolve-Path (Join-Path $root $case[1])).ProviderPath
