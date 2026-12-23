@@ -447,8 +447,8 @@ namespace OfficeTools.Unified.Tree
         {
             BackColor = content.BackColor = tree.BackColor = SystemColors.Window;
             ForeColor = tree.ForeColor = SystemColors.WindowText;
-            commands.BackColor=SystemColors.Control;
-            commands.ForeColor=SystemColors.ControlText;
+            commands.BackColor=SystemColors.Window;
+            commands.ForeColor=SystemColors.WindowText;
             UpdateCommandImages();
             UpdateIcons();
             Invalidate();
@@ -476,7 +476,6 @@ namespace OfficeTools.Unified.Tree
                 using (var strip = new Bitmap(ConversationMeeting.ImageCount * size.Width, size.Height, PixelFormat.Format32bppArgb))
                 using (var graphics = Graphics.FromImage(strip))
                 using (var incomingPen = GlyphPen(incoming))
-                using (var incomingHead = new SolidBrush(incoming))
                 using (var outgoingPen = GlyphPen(outgoing))
                 using (var confirmation = GlyphPen(confirmed))
                 {
@@ -485,8 +484,8 @@ namespace OfficeTools.Unified.Tree
                     ConversationMeeting.DrawNeutralEnvelope(graphics, tree.ForeColor);
                     GraphicsState unshifted = graphics.Save();
                     graphics.TranslateTransform(IconWidth, 0);
-                    graphics.DrawLine(incomingPen, 6, 12, 14, 4);
-                    graphics.FillPolygon(incomingHead, new[] { new Point(3, 5), new Point(3, 15), new Point(13, 15) });
+                    graphics.DrawLine(incomingPen, 4, 14, 14, 4);
+                    graphics.DrawLines(incomingPen, new[] { new Point(4, 7), new Point(4, 14), new Point(11, 14) });
                     for (int i = Outgoing; i <= ReadConfirmed; i++)
                     {
                         graphics.TranslateTransform(IconWidth, 0);
@@ -514,7 +513,7 @@ namespace OfficeTools.Unified.Tree
 
         private static Pen GlyphPen(Color color)
         {
-            return new Pen(color, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            return new Pen(color, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         }
 
         protected override void Dispose(bool disposing)
