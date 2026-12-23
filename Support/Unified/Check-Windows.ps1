@@ -17,7 +17,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     $settings = (Resolve-Path (Join-Path $root 'Support/Unified/AddinSettings.cs')).ProviderPath
     $tree = @()
     if ($hostName -eq "Outlook") { $tree = @(Get-ChildItem "$PSScriptRoot/Tree/*.cs" | ForEach-Object { $_.FullName }) }
-    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:5 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin @tree
+    & $csc /noconfig /nologo /target:library /platform:x64 /langversion:5 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
@@ -62,6 +62,28 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
             $picture = $instance.LoadImage($b.image)
             if (!$picture -or ![Runtime.InteropServices.Marshal]::IsComObject($picture)) { throw "Missing COM picture: $($b.id)" }
             [void][Runtime.InteropServices.Marshal]::ReleaseComObject($picture)
+        }
+    }
+    $render = $asm.GetType("OfficeTools.Unified.RibbonIcons",$true).GetMethod("Render",[Reflection.BindingFlags]"Static,NonPublic")
+    $iconIds = @("OfficeTools1C","OfficeToolsFile","OfficeToolsFolder","OfficeToolsTree","OfficeToolsAgenda","OfficeToolsSettings","TreeExpand","TreeCollapse","TreeRefresh")
+    foreach ($size in @(16,20,24,32)) {
+        $hashes = @{}
+        foreach ($name in $iconIds) {
+            $bitmap = $render.Invoke($null,@([string]$name,[int]$size))
+            try {
+                if ($bitmap.Width -ne $size -or $bitmap.Height -ne $size) { throw "Incorrect image dimensions" }
+                $visible = 0
+                $stream = New-Object IO.MemoryStream
+                try {
+                    for($y=0;$y -lt $size;$y++){for($x=0;$x -lt $size;$x++){if($bitmap.GetPixel($x,$y).A -gt 0){$visible++}}}
+                    if($visible -lt 12 -or $visible -ge $size*$size){throw "Blank or opaque image: $name"}
+                    $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+                    $key = [Convert]::ToBase64String($stream.ToArray())
+                    if($hashes.ContainsKey($key)){throw "Duplicate command glyph: $name"}
+                    $hashes[$key]=$name
+                    if($hostName -eq "Outlook" -and $size -eq 32){$bitmap.Save((Join-Path $out ("Icon-"+$name+".png")),[Drawing.Imaging.ImageFormat]::Png)}
+                } finally {$stream.Dispose()}
+            } finally {$bitmap.Dispose()}
         }
     }
     if ($instance.GetCustomUI('unsupported')) { throw 'Unexpected unsupported ribbon' }

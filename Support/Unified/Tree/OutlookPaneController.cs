@@ -25,7 +25,7 @@ namespace OfficeTools.Unified.Tree
         private const int MaximumReadRetries = 2;
         private const string LayoutSettingsKey = @"Software\NikaS\OutlookMailTicker\ConversationPane";
         private const string LayoutValueName = "Layout";
-        private const string BlankNativeCaption = "\u00A0";
+        private const string PaneCaption = "Дерево переписки";
         private const string ItemUnavailableMessage = "Не удалось получить письмо в Outlook.";
         private const string ItemNotSelectableMessage =
             "Outlook не может выделить письмо в текущем представлении. Раскройте беседу или проверьте фильтр.";
@@ -92,6 +92,7 @@ namespace OfficeTools.Unified.Tree
             saveLayout.Tick += OnSaveLayout;
             view.OpenMail += OpenMail;
             view.SelectMail += SelectMail;
+            view.RefreshRequested += RefreshSelection;
             view.Disposed += OnViewDisposed;
             view.SizeChanged += OnViewSizeChanged;
             listeningFolder = TryConnect(explorer, ExplorerEvents, ExplorerFolderSwitch, selectionChanged);
@@ -173,19 +174,7 @@ namespace OfficeTools.Unified.Tree
 
         private static object CreateNativePane(ICTPFactory factory, object explorer)
         {
-            try
-            {
-                // Outlook can reject an empty caption. A non-breaking space keeps the caption visually blank.
-                object pane = factory.CreateCTP(OutlookPaneControl.ProgId, BlankNativeCaption, explorer);
-                if (pane != null)
-                    return pane;
-            }
-            catch (Exception error)
-            {
-                if (!(error is ArgumentException || error is COMException) || error.HResult != InvalidArgument)
-                    throw;
-            }
-            return factory.CreateCTP(OutlookPaneControl.ProgId, "Переписка", explorer);
+            return factory.CreateCTP(OutlookPaneControl.ProgId, PaneCaption, explorer);
         }
 
         internal void Toggle()
@@ -425,6 +414,13 @@ namespace OfficeTools.Unified.Tree
             {
                 return Position == other.Position && Width == other.Width && Height == other.Height;
             }
+        }
+
+        private void RefreshSelection()
+        {
+            if (disposed || !visible || selectingMail) return;
+            hasSelection = false;
+            ObserveSelection();
         }
 
         private void ObserveSelection()
@@ -872,6 +868,7 @@ namespace OfficeTools.Unified.Tree
             StopReading();
             view.OpenMail -= OpenMail;
             view.SelectMail -= SelectMail;
+            view.RefreshRequested -= RefreshSelection;
             view.Disposed -= OnViewDisposed;
             view.SizeChanged -= OnViewSizeChanged;
             if (listeningFolder)

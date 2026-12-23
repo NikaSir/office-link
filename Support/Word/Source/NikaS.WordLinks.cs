@@ -63,6 +63,7 @@ namespace NikaS.WordLinks
     {
         [DispId(1)] void Paste1CLink([MarshalAs(UnmanagedType.IDispatch)] object control);
 #if OFFICE_TOOLS_ADDIN
+        [DispId(7)] [return: MarshalAs(UnmanagedType.IDispatch)] object LoadImage([MarshalAs(UnmanagedType.BStr)] string imageId);
         [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
 #if OFFICE_TOOLS_SETTINGS
@@ -82,6 +83,9 @@ namespace NikaS.WordLinks
 #endif
     public sealed class Connect : INikaSRibbonCallbacks, IDTExtensibility2, IRibbonExtensibility
     {
+        #if OFFICE_TOOLS_ADDIN
+        public object LoadImage(string imageId) { return OfficeTools.Unified.RibbonIcons.Load(imageId); }
+        #endif
         private object host;
         private bool working;
 

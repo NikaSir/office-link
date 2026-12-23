@@ -49,6 +49,12 @@ namespace OfficeTools.Unified.Tree
             Name = "conversationStatus", Dock = DockStyle.Top, AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft, Height = 27, Padding = new Padding(6, 0, 6, 0)
         };
+        private readonly ToolStrip commands = new ToolStrip { Name = "TreeCommands", Dock = DockStyle.Top,
+            GripStyle = ToolStripGripStyle.Hidden, RenderMode = ToolStripRenderMode.System, TabStop = true,
+            AccessibleName = "Команды дерева переписки", LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow };
+        private readonly ToolStripButton expand = Command("TreeExpand", "Развернуть все ветви");
+        private readonly ToolStripButton collapse = Command("TreeCollapse", "Свернуть все ветви");
+        private readonly ToolStripButton refresh = Command("TreeRefresh", "Обновить переписку");
         private readonly ToolTip tips = new ToolTip();
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
         private readonly Timer optionsPoll = new Timer { Interval = 1000 };
@@ -63,6 +69,7 @@ namespace OfficeTools.Unified.Tree
 
         internal event Action<string, string> OpenMail;
         internal event Action<string, string> SelectMail;
+        internal event Action RefreshRequested;
 
         internal Color SelectionBackground
         {
@@ -90,6 +97,11 @@ namespace OfficeTools.Unified.Tree
 
             content.Controls.Add(tree);
             content.Controls.Add(status);
+            commands.Items.AddRange(new ToolStripItem[] { expand, collapse, refresh });
+            expand.Click += delegate { tree.ExpandAll(); };
+            collapse.Click += delegate { tree.CollapseAll(); };
+            refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) handler(); };
+            content.Controls.Add(commands);
             Controls.Add(content);
 
             tree.DrawNode += DrawTreeNode;
@@ -130,6 +142,28 @@ namespace OfficeTools.Unified.Tree
             UpdateInset();
             ApplySystemColors();
             SetStatus("Выделите письмо или встречу в Outlook.");
+        }
+
+        private static ToolStripButton Command(string name, string label)
+        {
+            return new ToolStripButton { Name=name, Text=label, AccessibleName=label, ToolTipText=label,
+                DisplayStyle=ToolStripItemDisplayStyle.Image, ImageTransparentColor=Color.Transparent };
+        }
+
+        private void UpdateCommandImages()
+        {
+#if OFFICE_TOOLS_MONO_CHECK
+            int size=20;
+#else
+            int size=Math.Max(16,(int)Math.Round(20*DeviceDpi/96f));
+#endif
+            commands.ImageScalingSize=new Size(size,size);
+            foreach(ToolStripButton button in new[]{expand,collapse,refresh})
+            {
+                var old=button.Image;
+                button.Image=OfficeTools.Unified.RibbonIcons.Render(button.Name,size);
+                if(old!=null)old.Dispose();
+            }
         }
 
         internal void SetFieldOrderTracking(bool active)
@@ -276,6 +310,7 @@ namespace OfficeTools.Unified.Tree
                 tree.EndUpdate();
             }
             tree.Visible = nodes.Count > 0;
+            expand.Enabled = collapse.Enabled = nodes.Count > 0;
             if (tree.IsHandleCreated)
                 SendMessage(tree.Handle, WmHorizontalScroll, new IntPtr(ScrollLeft), IntPtr.Zero);
         }
@@ -394,6 +429,7 @@ namespace OfficeTools.Unified.Tree
         protected override void OnDpiChangedAfterParent(EventArgs args)
         {
             base.OnDpiChangedAfterParent(args);
+            if(commands != null) UpdateCommandImages();
             UpdateInset();
             if (tree != null)
                 UpdateIcons();
@@ -411,6 +447,9 @@ namespace OfficeTools.Unified.Tree
         {
             BackColor = content.BackColor = tree.BackColor = SystemColors.Window;
             ForeColor = tree.ForeColor = SystemColors.WindowText;
+            commands.BackColor=SystemColors.Control;
+            commands.ForeColor=SystemColors.ControlText;
+            UpdateCommandImages();
             UpdateIcons();
             Invalidate();
         }
@@ -480,6 +519,7 @@ namespace OfficeTools.Unified.Tree
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing) foreach(ToolStripButton button in new[]{expand,collapse,refresh}) { var image=button.Image;button.Image=null;if(image!=null)image.Dispose(); }
             base.Dispose(disposing);
             if (disposing)
             {

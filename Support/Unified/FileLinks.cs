@@ -60,15 +60,15 @@ namespace OfficeTools.Unified
             if (!word && !compose && !explorer && !read) return null;
             bool one = word ? settings.Word1C : settings.Outlook1C;
             bool files = word ? settings.WordFiles : settings.OutlookFiles;
-            string links = (one ? "<button id=\"OfficeTools1C\" label=\"Вставить ссылку 1С\" imageMso=\"HyperlinkInsert\" size=\"large\" onAction=\"Paste1CLink\"/>" : "") +
-                (files ? "<button id=\"OfficeToolsFile\" label=\"Ссылка на файл\" imageMso=\"FileOpen\" size=\"large\" onAction=\"PasteFileLink\"/>" +
-                "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" imageMso=\"FileOpen\" size=\"large\" onAction=\"PasteFolderLink\"/>" : "");
-            string modules = ((explorer || read) && settings.Tree ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" imageMso=\"ArrangeByConversation\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
-                (!word && settings.Agenda ? "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" imageMso=\"CalendarViewDay\" size=\"large\" onAction=\"OpenAgenda\"/>" : "");
+            string links = (one ? "<button id=\"OfficeTools1C\" label=\"Вставить ссылку 1С\" image=\"OfficeTools1C\" size=\"large\" onAction=\"Paste1CLink\"/>" : "") +
+                (files ? "<button id=\"OfficeToolsFile\" label=\"Ссылка на файл\" image=\"OfficeToolsFile\" size=\"large\" onAction=\"PasteFileLink\"/>" +
+                "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" image=\"OfficeToolsFolder\" size=\"large\" onAction=\"PasteFolderLink\"/>" : "");
+            string modules = ((explorer || read) && settings.Tree ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" image=\"OfficeToolsTree\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
+                (!word && settings.Agenda ? "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" image=\"OfficeToolsAgenda\" size=\"large\" onAction=\"OpenAgenda\"/>" : "");
 #if OFFICE_TOOLS_SETTINGS
-            modules += "<button id=\"OfficeToolsSettings\" label=\"Настройки\" imageMso=\"ApplicationOptionsDialog\" size=\"large\" onAction=\"OpenSettings\"/>";
+            modules += "<button id=\"OfficeToolsSettings\" label=\"Настройки\" image=\"OfficeToolsSettings\" size=\"large\" onAction=\"OpenSettings\"/>";
 #endif
-            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\"><ribbon><tabs>" +
+            return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\" loadImage=\"LoadImage\"><ribbon><tabs>" +
                 "<tab id=\"OfficeToolsTab\" label=\"Office Tools\">" +
                 (read || links.Length == 0 ? "" : "<group id=\"OfficeToolsLinks\" label=\"Ссылки\">" + links + "</group>") +
                 (modules.Length == 0 ? "" : "<group id=\"OfficeToolsModules\" label=\"Office Tools\">" + modules + "</group>") +
