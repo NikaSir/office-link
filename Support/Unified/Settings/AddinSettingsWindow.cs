@@ -12,7 +12,7 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta010")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta001")]
 
 namespace OfficeTools
 {
@@ -69,16 +69,16 @@ namespace OfficeTools
         readonly NikaSSettingsTabStrip tabs;
         readonly NikaSSettingsCheckBox outlook1c=Check("Ссылка 1С"),outlookFiles=Check("Ссылки на файлы и папки"),
             word1c=Check("Ссылка 1С"),wordFiles=Check("Ссылки на файлы и папки"),
-            agenda=Check("Календарь Office Agenda"),tree=Check("Показывать команду «Дерево переписки»");
+            agenda=Check("Календарь Office Agenda"),tree=Check("Включить дерево переписки");
         readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.0.0-beta010",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия 1.1.0-beta001",Name="Version"};
         readonly Icon ownedIcon;
 
         internal SettingsWindow(string path,bool remember)
         {
-            file=path;original=AddinSettings.ReadRaw(path);var initial=AddinSettings.Parse(original);
+            file=path;original=AddinSettings.ReadRaw(path);var initial=path==AddinSettings.SettingsPath&&original==null?AddinSettings.FromLegacy(AddinSettings.ReadRaw(AddinSettings.LegacySettingsPath),AddinSettings.LegacyTreePreference()):AddinSettings.Parse(original);
             Text="Настройки Office Tools";ownedIcon=Brand.WindowIcon();Icon=ownedIcon;
             Font=new Font("Segoe UI",10f);Size=new Size(720,500);MinimumSize=new Size(570,410);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;
@@ -93,7 +93,7 @@ namespace OfficeTools
             AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda);
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
-                Note("Экспериментальный режим Mail Ticker включается отдельно. Эта настройка не изменяет разрешения и переменные среды Outlook."));
+                Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
             AddPage("Оформление",Heading("Оформление NikaS"),Note("Цветовой режим"),theme);
             tabs=new NikaSSettingsTabStrip(pages);
             var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,Padding=new Padding(16,8,16,8)};
@@ -171,14 +171,14 @@ namespace OfficeTools
         }
         internal void VerifyUi(string output)
         {
-            if(pages.TabCount!=5||!outlook1c.Checked||!word1c.Checked)throw new Exception("Default controls");
+            if(pages.TabCount!=5||!outlook1c.Checked||!word1c.Checked||!tree.Checked)throw new Exception("Default controls");
             pages.SelectedIndex=1;outlook1c.Checked=false;pages.SelectedIndex=2;wordFiles.Checked=false;
-            pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
-            if(Draft().Outlook1C||Draft().WordFiles||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
+            pages.SelectedIndex=3;tree.Checked=false;pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
+            if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
-            if(status.Text!="Версия 1.0.0-beta010")throw new Exception("Settings footer must report the current candidate version");
+            if(status.Text!="Версия 1.1.0-beta001")throw new Exception("Settings footer must report the current candidate version");
             pages.SelectedIndex=1;Application.DoEvents();
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");

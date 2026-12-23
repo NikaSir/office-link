@@ -18,6 +18,6 @@ Copy-Item "$root/LICENSE" $package
 Copy-Item (Join-Path $root "Support/Unified/SETUP-TEST.md") $package
 $hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  OfficeToolsAddinSetup.exe" | Set-Content "$package/SHA256SUMS.txt" -Encoding ASCII
-$zip=Join-Path $env:RUNNER_TEMP 'OfficeToolsAddin_1.0.0-beta010_win-x64_test.zip'
+$zip=Join-Path $env:RUNNER_TEMP 'OfficeToolsAddin_1.1.0-beta001_win-x64_test.zip'
 Compress-Archive -Path "$package/*" -DestinationPath $zip -Force
 Write-Host "Installer SHA256: $hash"

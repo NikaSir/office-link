@@ -20,10 +20,10 @@ namespace OfficeTools.Unified
         internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
-        internal const string TickerExe = "689a44cfab215e8549024210cbe032714c3ef1fefe37c24f40a680147c1cb3ec";
+        internal const string TickerExe = "99f58d9abe67ea3a5a385cea0f8238643f4b4a732f07d6d9c9a6b0ef31ff82a1";
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
-        internal const string TickerAddin = "0274b5fa35d94319d4b8820c632b8070ebee22baa656fad0dd4286201e196506";
-        internal const string TickerIntegrity = "0147dbcc2bb9d68e3bcf9def3272dca51bcff4cfdff11036f63af82155a94f20";
+        internal const string TickerAddin = "4f4a5706ff51afd3a81e7426fdae0d8272f98bb7a6dda15f2b2864847d737504";
+        internal const string TickerIntegrity = "58bf6129445db2a5014e2537a1a55b06aa7a5f37a8c81669a705aa19466f47ae";
         internal const string AgendaExe = "65e2997060f6ffd0e34f4d74c9a392ffe5059e55bde52ed2060b29c07f6053d3";
 
         internal static bool TreeEnabled()
@@ -31,16 +31,27 @@ namespace OfficeTools.Unified
             try
             {
                 using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
-                    return TreeEnabled(user);
+                    return TreeEnabled(user,AddinSettings.RibbonSettings().Tree) && !LegacyTreeExists();
             }
             catch (Exception) { return false; }
         }
 
-        internal static bool TreeEnabled(RegistryKey root)
+        internal static bool TreeEnabled(RegistryKey root,bool preference)
         {
             using (var key = root.OpenSubKey(UnifiedRibbon))
                 return key != null && Equals(key.GetValue("OfficeToolsAddinOwner"), UnifiedOwner) &&
-                    Equals(key.GetValue("LoadBehavior"), 3) && Equals(key.GetValue("TreeExperimentEnabled"), 1);
+                    Equals(key.GetValue("LoadBehavior"), 3) && preference;
+        }
+
+        private static bool LegacyTreeExists(){
+        foreach(var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine})
+        foreach(var view in new[]{RegistryView.Registry64,RegistryView.Registry32})
+        using(var root=RegistryKey.OpenBaseKey(hive,view))
+        foreach(var path in new[]{@"Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin",
+            @"Software\Classes\CLSID\{18BB805B-78F9-46FB-81B9-B52BF73BDA16}",@"Software\Classes\CLSID\{7A3AB40E-9844-4D0A-AB88-EEC48ECB3685}",
+            @"Software\Classes\NikaS.OutlookMailTicker.Addin",@"Software\Classes\NikaS.OutlookMailTicker.TreePane",@"Software\NikaS\OutlookMailTicker\OutlookAddin"})
+            using(var key=root.OpenSubKey(path))if(key!=null)return true;
+            return false;
         }
 
         internal static bool IsMapiId(string value)
@@ -73,7 +84,7 @@ namespace OfficeTools.Unified
         internal static void OpenTree(string entry, string store)
         {
             if (!TreeEnabled())
-                throw new InputError("Дерево переписки пока экспериментальное. Включите согласованный режим испытаний Mail Ticker.");
+                throw new InputError("Дерево переписки отключено или обнаружена конфликтующая регистрация. Проверьте настройки Office Tools и расширения.");
             string args = ConversationArguments(entry, store);
             string directory = ModuleDirectory(Ticker);
             Start(directory, "OfficeMailTicker.exe", args, TickerFiles());
@@ -305,18 +316,19 @@ namespace OfficeTools.Unified
                 {
                     using (var root = user.CreateSubKey(keyname))
                     {
-                        if (TreeEnabled(root)) throw new Exception("Unified experiment must be disabled initially");
+                        if (TreeEnabled(root,true)) throw new Exception("Unified tree must be disabled initially");
                         using (var ribbon = root.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook"))
                         {
                             ribbon.SetValue("OfficeToolsAddinOwner", "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}");
                             ribbon.SetValue("LoadBehavior", 3);
-                            ribbon.SetValue("TreeExperimentEnabled", 1);
-                            if (!TreeEnabled(root)) throw new Exception("Unified experiment must accept explicit owned registration");
+                            ribbon.SetValue("TreeExperimentEnabled", 0);
+                            if(TreeEnabled(root,false))throw new Exception("Disabled preference must block tree");
+                            if (!TreeEnabled(root,true)) throw new Exception("Unified tree must accept explicit owned registration");
                             ribbon.SetValue("LoadBehavior", 0);
-                            if (TreeEnabled(root)) throw new Exception("Disabled unified registration must refuse experiment");
+                            if (TreeEnabled(root,true)) throw new Exception("Disabled unified registration must refuse tree");
                             ribbon.SetValue("LoadBehavior", 3);
                             ribbon.SetValue("OfficeToolsAddinOwner", "foreign");
-                            if (TreeEnabled(root)) throw new Exception("Foreign registration must refuse experiment");
+                            if (TreeEnabled(root,true)) throw new Exception("Foreign registration must refuse tree");
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Microsoft.Win32;
 using System.Text;
 using System.Threading;
 using System.Security.Principal;
@@ -21,7 +22,8 @@ namespace OfficeTools.Unified
                 return Path.Combine(documents, "Office Tools", "Config", "Add-in");
             }
         }
-        internal static string SettingsPath { get { return Path.Combine(DirectoryPath, "settings.v1.txt"); } }
+        internal static string SettingsPath { get { return Path.Combine(DirectoryPath, "settings.v2.txt"); } }
+        internal static string LegacySettingsPath { get { return Path.Combine(DirectoryPath, "settings.v1.txt"); } }
         internal static string Serialize(AddinSettings s)
         {
             return "version=1\noutlook1c=" + Flag(s.Outlook1C) + "\noutlookFiles=" + Flag(s.OutlookFiles) +
@@ -66,7 +68,27 @@ namespace OfficeTools.Unified
             catch(FileNotFoundException){return null;}
             catch(DirectoryNotFoundException){return null;}
         }
-        internal static AddinSettings Read() { return Parse(ReadRaw(SettingsPath)); }
+        internal static AddinSettings FromLegacy(string raw,bool? enabled)
+        {
+            var result=Parse(raw);
+            if(enabled.HasValue)result.Tree=result.Tree&&enabled.Value;
+            return result;
+        }
+        internal static bool? LegacyTreePreference()
+        {
+            using(var root=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
+            using(var key=root.OpenSubKey(ModuleCommands.UnifiedRibbon))
+                return key==null||!Equals(key.GetValue("OfficeToolsAddinOwner"),ModuleCommands.UnifiedOwner)?(bool?)null:Equals(key.GetValue("TreeExperimentEnabled"),1);
+        }
+        internal static AddinSettings ReadFromDirectory(string directory,bool legacyChoice)
+        {
+            string raw=ReadRaw(Path.Combine(directory,"settings.v2.txt"));
+            return raw==null?FromLegacy(ReadRaw(Path.Combine(directory,"settings.v1.txt")),legacyChoice):Parse(raw);
+        }
+        internal static AddinSettings Read()
+        {
+            return ReadFromDirectory(DirectoryPath,LegacyTreePreference()??true);
+        }
         internal static AddinSettings RibbonSettings()
         {
             try { return Read(); }
@@ -116,6 +138,9 @@ namespace OfficeTools.Unified
         internal static void Check()
         {
             var defaults=Parse(null);if(!defaults.Word1C||!defaults.Tree||defaults.Theme!="system")throw new Exception("Defaults");
+            if(!FromLegacy(null,null).Tree||!FromLegacy(null,true).Tree||FromLegacy(null,false).Tree)throw new Exception("Legacy choice migration");
+            if(FromLegacy(Serialize(new AddinSettings{Tree=false,Theme="dark"}),true).Tree ||
+                FromLegacy(Serialize(new AddinSettings{Tree=false,Theme="dark"}),true).Theme!="dark")throw new Exception("Legacy settings migration");
             var sample=new AddinSettings { WordFiles=false, Outlook1C=false, Tree=false, Theme="dark" };
             var copy=Parse(Serialize(sample));
             if(copy.WordFiles||copy.Outlook1C||copy.Tree||copy.Theme!="dark"||!copy.Agenda)throw new Exception("Roundtrip");

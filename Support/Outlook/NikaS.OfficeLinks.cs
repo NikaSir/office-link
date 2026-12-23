@@ -194,7 +194,7 @@ namespace NikaS.OfficeLinks
             try
             {
                 if (!OfficeTools.Unified.ModuleCommands.TreeEnabled())
-                    throw new InputError("Дерево переписки пока экспериментальное. Требуется согласованный режим испытаний Mail Ticker.");
+                    throw new InputError("Дерево переписки отключено или обнаружена конфликтующая регистрация. Проверьте настройки Office Tools и расширения.");
                 if (host == null || control == null)
                     throw new InputError("Выберите письмо или встречу в Outlook.");
                 window = ((dynamic)control).Context;
