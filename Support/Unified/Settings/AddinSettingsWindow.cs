@@ -201,7 +201,11 @@ namespace OfficeTools
             pages.SelectedIndex=1;outlook1c.Checked=false;pages.SelectedIndex=2;wordFiles.Checked=false;
             pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
             if(Draft().Outlook1C||Draft().WordFiles||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
-            theme.SelectedIndex=1;pages.SelectedIndex=1;Application.DoEvents();
+            theme.SelectedIndex=1;Application.DoEvents();
+            if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
+                throw new Exception("Appearance choice must have a visible bottom border and breathing room");
+            if(status.Text!="Версия 1.0.0-beta004")throw new Exception("Settings footer must report the current candidate version");
+            pages.SelectedIndex=1;Application.DoEvents();
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");
             using(var bitmap=new Bitmap(Width,Height)){

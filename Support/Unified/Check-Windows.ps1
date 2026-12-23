@@ -89,11 +89,12 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
             $bitmap = $render.Invoke($null,@([string]$name,[int]$size))
             try {
                 if ($bitmap.Width -ne $size -or $bitmap.Height -ne $size) { throw "Incorrect image dimensions" }
-                $visible = 0
+                $visible = 0; $solid = 0
                 $stream = New-Object IO.MemoryStream
                 try {
-                    for($y=0;$y -lt $size;$y++){for($x=0;$x -lt $size;$x++){if($bitmap.GetPixel($x,$y).A -gt 0){$visible++}}}
+                    for($y=0;$y -lt $size;$y++){for($x=0;$x -lt $size;$x++){if($bitmap.GetPixel($x,$y).A -gt 0){$visible++}; if($bitmap.GetPixel($x,$y).A -ge 230){$solid++}}}
                     if($visible -lt 12 -or $visible -ge $size*$size){throw "Blank or opaque image: $name"}
+                    if ($size -eq 32 -and $name -in @("OfficeToolsFile","OfficeToolsFolder","OfficeToolsAgenda","OfficeToolsSettings") -and $solid -gt 360) {throw "Glyph must have lightweight open interior: $name ($solid solid pixels)"}
                     $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
                     $key = [Convert]::ToBase64String($stream.ToArray())
                     if($hashes.ContainsKey($key)){throw "Duplicate command glyph: $name"}
