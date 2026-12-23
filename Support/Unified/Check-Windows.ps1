@@ -44,7 +44,14 @@ foreach ($case in @(@('Word','Support/Word/Source/NikaS.WordLinks.cs','NikaS.Wor
             'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','OpenSettings') }
         }
         if ((($buttons | ForEach-Object { $_.onAction }) -join ',') -ne ($expected -join ',')) { throw 'Unexpected commands' }
-        foreach ($b in $buttons) { if (!$connect.GetMethod($b.onAction)) { throw 'Missing callback' } }
+        if ($xml.DocumentElement.loadImage -ne "LoadImage") { throw "Every Office Tools ribbon must load its own icons" }
+        foreach ($b in $buttons) {
+            if (!$connect.GetMethod($b.onAction)) { throw "Missing callback" }
+            if ($b.image -ne $b.id -or $b.HasAttribute("imageMso")) { throw "Each command needs its own image: $($b.id)" }
+            $picture = $instance.LoadImage($b.image)
+            if (!$picture -or ![Runtime.InteropServices.Marshal]::IsComObject($picture)) { throw "Missing COM picture: $($b.id)" }
+            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($picture)
+        }
     }
     if ($instance.GetCustomUI('unsupported')) { throw 'Unexpected unsupported ribbon' }
     Write-Host "Candidate checks passed: $hostName"
