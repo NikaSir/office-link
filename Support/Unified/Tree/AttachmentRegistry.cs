@@ -20,7 +20,7 @@ namespace OfficeTools.Unified.Tree
             FullRowSelect=true, MultiSelect=true, HideSelection=false, BorderStyle=BorderStyle.FixedSingle, AccessibleName="Вложения переписки" };
         private readonly Label summary=new Label { Dock=DockStyle.Top, AutoSize=true, Padding=new Padding(8,4,8,4) };
         private readonly NikaSSettingsButton open=new NikaSSettingsButton { Name="OpenSource", Text="Открыть исходное письмо", AutoSize=true, Enabled=false, Kind=NikaSSettingsButtonKind.Primary, MinimumSize=new Size(220,36) };
-        private readonly NikaSSettingsButton exportSelected=new NikaSSettingsButton{Name="ExportSelected",Text="Выгрузить выбранные",AutoSize=true,MinimumSize=new Size(160,34),Enabled=false};
+        private readonly NikaSSettingsButton exportSelected=new NikaSSettingsButton{Name="ExportSelected",Text="Выгрузить выбранные",AutoSize=true,MinimumSize=new Size(200,34),Enabled=false};
         private readonly NikaSSettingsButton exportAll=new NikaSSettingsButton{Name="ExportAll",Text="Выгрузить все",AutoSize=true,MinimumSize=new Size(125,34)};
         private readonly Dictionary<ListViewItem,PaneAttachment> rowAttachments=new Dictionary<ListViewItem,PaneAttachment>();
         internal ExportRequest Export {get;private set;}
