@@ -34,7 +34,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     }
     if ($hostName -eq "Outlook") {
         $test = Join-Path $out "PaneTrialChecks.exe"
-        & $csc /nologo /target:exe /platform:x64 /langversion:5 /utf8output /codepage:65001 "/out:$test" "/reference:$dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$PSScriptRoot/PaneTrialChecks.cs"
+        & $csc /nologo /target:exe /platform:x64 /langversion:5 /utf8output /codepage:65001 "/out:$test" "/reference:$dll" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll (Join-Path $root "Support/Unified/PaneTrialChecks.cs")
         if ($LASTEXITCODE -ne 0) { throw "Pane test compile failed" }
         $failed = @()
         foreach ($mode in @("caption","toolbar")) {
