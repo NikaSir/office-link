@@ -99,11 +99,12 @@ namespace OfficeTools.Unified
 
         internal static void OpenAgenda()
         {
-            // Approved compact 0.1.1-beta004 host (CI 51076107241) resolves the shared local Desktop Runtime
-            // relative to its own location. No shell, PATH, registry or global .NET changes.
-            Start(ModuleDirectory(Agenda), "OfficeAgenda.exe", "", new[] {
+            string directory = ModuleDirectory(Agenda);
+            string root = Directory.GetParent(directory).Parent.FullName;
+            var info = AgendaStartInfo(directory, root, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet"));
+            Start(directory, "OfficeAgenda.exe", "", new[] {
                 new[] {"OfficeAgenda.exe", AgendaExe}
-            });
+            }, info);
         }
 
 #if OFFICE_TOOLS_SETTINGS
@@ -125,7 +126,82 @@ namespace OfficeTools.Unified
             return Path.Combine(documents, "Office Tools", "Apps", module);
         }
 
-        private static void Start(string directory, string executable, string args, string[][] files)
+        // Same contract as Launcher RuntimeLocator: prefer the newest complete local
+        // .NET Desktop 10 x64 (10.0.15+), then the system root. Child environment only.
+        internal static ProcessStartInfo AgendaStartInfo(string directory, string root, string systemRoot)
+        {
+            string local = Path.Combine(root, "Runtime", "dotnet");
+            string chosen = null;
+            Version newest = null;
+            try
+            {
+                if (Directory.Exists(local))
+                    foreach (string candidate in Directory.GetDirectories(local))
+                    {
+                        if ((File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0) continue;
+                        Version version = InspectAgendaRuntime(candidate);
+                        if (version != null && String.Equals(Path.GetFileName(candidate), version + "-x64", StringComparison.OrdinalIgnoreCase) &&
+                            (newest == null || version > newest))
+                        { chosen = candidate; newest = version; }
+                    }
+            }
+            catch (IOException) {}
+            catch (UnauthorizedAccessException) {}
+            if (chosen == null && !String.IsNullOrEmpty(systemRoot) && InspectAgendaRuntime(systemRoot) != null)
+                chosen = systemRoot;
+            if (chosen == null) throw new InputError("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Проверьте раздел Runtime в Office Launcher.");
+            var info = new ProcessStartInfo(Path.Combine(directory, "OfficeAgenda.exe")) { WorkingDirectory=directory, UseShellExecute=false };
+            var keys = new List<string>();
+            foreach (string key in info.EnvironmentVariables.Keys)
+                if (key.StartsWith("DOTNET_ROOT", StringComparison.OrdinalIgnoreCase)) keys.Add(key);
+            foreach (string key in keys) info.EnvironmentVariables.Remove(key);
+            info.EnvironmentVariables["DOTNET_ROOT"] = chosen;
+            return info;
+        }
+
+        private static Version InspectAgendaRuntime(string root)
+        {
+            try
+            {
+                if (!X64RuntimeImage(Path.Combine(root,"dotnet.exe"))) return null;
+                string desktop = Path.Combine(root,"shared","Microsoft.WindowsDesktop.App");
+                if (!Directory.Exists(desktop)) return null;
+                Version newest = null;
+                foreach (string path in Directory.GetDirectories(desktop))
+                {
+                    Version version;
+                    if (!Version.TryParse(Path.GetFileName(path), out version) || version.Major != 10 ||
+                        version.Minor != 0 || version < new Version(10,0,15) || version.Revision != -1) continue;
+                    if (File.Exists(Path.Combine(path,"System.Windows.Forms.dll")) &&
+                        X64RuntimeImage(Path.Combine(root,"shared","Microsoft.NETCore.App",version.ToString(),"coreclr.dll")) &&
+                        X64RuntimeImage(Path.Combine(root,"host","fxr",version.ToString(),"hostfxr.dll")) &&
+                        (newest == null || version > newest)) newest=version;
+                }
+                return newest;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        private static bool X64RuntimeImage(string path)
+        {
+            try
+            {
+                using (var stream=File.OpenRead(path))
+                using (var reader=new BinaryReader(stream))
+                {
+                    if (stream.Length<64 || reader.ReadUInt16()!=0x5a4d) return false;
+                    stream.Position=60; int offset=reader.ReadInt32();
+                    if (offset<0 || offset>stream.Length-6) return false;
+                    stream.Position=offset;
+                    return reader.ReadUInt32()==0x4550 && reader.ReadUInt16()==0x8664;
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        private static void Start(string directory, string executable, string args, string[][] files, ProcessStartInfo prepared = null)
         {
             var held = new List<FileStream>();
             Process process = null;
@@ -134,7 +210,7 @@ namespace OfficeTools.Unified
             {
                 foreach (string[] file in files)
                     held.Add(OpenVerified(Path.Combine(directory, file[0]), file[1]));
-                process = Process.Start(new ProcessStartInfo(Path.Combine(directory, executable), args)
+                process = Process.Start(prepared ?? new ProcessStartInfo(Path.Combine(directory, executable), args)
                 {
                     WorkingDirectory = directory,
                     UseShellExecute = false
