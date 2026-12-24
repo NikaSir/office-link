@@ -204,6 +204,7 @@ internal static class Setup
                 try { worker.Kill(); worker.WaitForExit(5000); } catch (InvalidOperationException) { }
                 throw new TimeoutException("Проверка надстройки Outlook не завершилась за 30 секунд.");
             }
+            stdout.GetAwaiter().GetResult();
             if (worker.ExitCode != 0) throw new IOException("Проверка надстройки Outlook завершилась с ошибкой. " + stderr.Result.Trim());
         }
     }

@@ -150,20 +150,6 @@ namespace OfficeTools.Unified.Tree
             }
         }
 
-        internal static bool TryReadSelectedMail(object control, out string entryId, out string storeId)
-        {
-            object explorer = null;
-            try
-            {
-                explorer = ReadExplorer(control);
-                return TryReadExplorerMail(explorer, out entryId, out storeId);
-            }
-            finally
-            {
-                Release(explorer);
-            }
-        }
-
         private static object ReadExplorer(object control)
         {
             if (control == null)
