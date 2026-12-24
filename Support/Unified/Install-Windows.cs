@@ -13,11 +13,11 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.3")]
-[assembly: AssemblyInformationalVersion("1.1.0-beta003")]
+[assembly: AssemblyFileVersion("1.1.0.4")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta004")]
 
 internal static class AddinSetup {
-    const string Version = "1.1.0-beta003";
+    const string Version = "1.1.0-beta004";
     const string Owner = "OfficeToolsAddinOwner";
     const string PaneId = "{A1B3B76E-4102-4A90-9F4B-5C412C20527B}";
     const string PaneProg = "OfficeTools.Addin.Outlook.TreePane";

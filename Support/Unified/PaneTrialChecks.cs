@@ -97,7 +97,39 @@ internal static class PaneTrialChecks {
             var refresh=typeof(OutlookPaneControl).GetEvent("RefreshRequested",Internal);
             int requested=0;Action callback=()=>requested++;
             refresh.GetAddMethod(true).Invoke(pane,new object[]{callback});
+            // Start with two independently expandable roots and a selected child.
+            // Worker IDs deliberately change on the next read, while MAPI keys remain.
+            var conversationType=asm.GetType("OfficeTools.Unified.Tree.PaneConversation");
+            var replyNone=Enum.Parse(asm.GetType("OfficeTools.Unified.Tree.PaneReplyStatus"),"None");
+            Func<int,int?,string,object> mail=(id,parent,key)=>New(type,id,parent,key,"CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),incoming,false,false,false,false,none);
+            var fixture=Array.CreateInstance(type,4);
+            fixture.SetValue(mail(1,null,"AA"),0);fixture.SetValue(mail(2,1,"AB"),1);
+            fixture.SetValue(mail(3,null,"AC"),2);fixture.SetValue(mail(4,3,"AD"),3);
+            var setConversation=typeof(OutlookPaneControl).GetMethod("SetConversation",Internal);
+            setConversation.Invoke(pane,new[]{New(conversationType,"",fixture,2,null,replyNone,false)});
+            tree.Nodes[0].Expand();tree.Nodes[1].Collapse();tree.SelectedNode=tree.Nodes[0].Nodes[0];tree.TopNode=tree.Nodes[0];
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
+            Require(tree.Nodes[0].IsExpanded&&!tree.Nodes[1].IsExpanded,"Refresh must not clear current branches while loading");
+            var updated=Array.CreateInstance(type,5);
+            updated.SetValue(mail(20,null,"AA"),0);updated.SetValue(mail(21,20,"AB"),1);
+            updated.SetValue(mail(22,null,"AC"),2);updated.SetValue(mail(23,22,"AD"),3);
+            updated.SetValue(mail(24,22,"AE"),4);
+            // The Outlook-selected mail is in the collapsed branch; refresh must not reveal it.
+            setConversation.Invoke(pane,new[]{New(conversationType,"",updated,23,null,replyNone,false)});
+            Application.DoEvents();
+            Require(tree.Nodes[0].IsExpanded&&!tree.Nodes[1].IsExpanded&&tree.Nodes[1].Nodes.Count==2,"Refresh preserves mixed expansion and displays the newly fetched message");
+            Require(tree.SelectedNode==tree.Nodes[0].Nodes[0]&&tree.TopNode==tree.Nodes[0],"Refresh preserves selected mail and scroll anchor by MAPI identity");
+            bar.Items["TreeCollapse"].PerformClick();bar.Items["TreeRefresh"].PerformClick();
+            setConversation.Invoke(pane,new[]{New(conversationType,"",updated,23,null,replyNone,false)});
+            Require(tree.Nodes.Cast<TreeNode>().All(n=>!n.IsExpanded),"Refresh must not expand an explicitly collapsed tree");
+            bar.Items["TreeExpand"].PerformClick();bar.Items["TreeRefresh"].PerformClick();
+            setConversation.Invoke(pane,new[]{New(conversationType,"",updated,23,null,replyNone,false)});
+            Require(tree.Nodes.Cast<TreeNode>().All(n=>n.IsExpanded),"Refresh must not collapse expanded branches");
+            bar.Items["TreeRefresh"].PerformClick();
+            setConversation.Invoke(pane,new[]{New(conversationType,"Ошибка чтения",Array.CreateInstance(type,0),null,null,replyNone,true)});
+            Require(tree.Nodes.Count==2&&tree.Nodes.Cast<TreeNode>().All(n=>n.IsExpanded),"Failed refresh keeps previous view");
+            // Restore initial data for the remaining command and attachment tests.
+            setConversation.Invoke(pane,new[]{c});
             Require(bar.Items.OfType<ToolStripButton>().All(item=>item.Image!=null),"Every pane command needs distinct own icon");
             Require(bar.Items["TreeAttachments"]!=null && bar.Items["TreeAttachments"].Enabled,"Attachment registry must be available for a populated tree");
             var expected=new[]{"TreeExpand","TreeCollapse","TreeRefresh","TreeGroupAttachments","TreeAttachments","TreeGroupExport","TreeExportMail","TreeExportBranch","TreeExportAll","TreeExportArchive"};

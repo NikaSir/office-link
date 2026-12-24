@@ -73,6 +73,89 @@ namespace OfficeTools.Unified.Tree
         private string conversationStatusText;
         private ImageList icons;
         private int dockPosition = DockRight;
+        // Worker-assigned numeric IDs are valid only within a single response.
+        // Store/Entry IDs survive reordering; inaccessible messages are matched only
+        // when their metadata fingerprint is unique in both snapshots.
+        private sealed class RefreshView
+        {
+            internal Dictionary<Tuple<string,string,string,string,string,long,PaneDirection>, bool> Expanded;
+            internal Tuple<string,string,string,string,string,long,PaneDirection> Selected, Top;
+        }
+        private RefreshView refreshView;
+
+        private static Tuple<string,string,string,string,string,long,PaneDirection> MessageKey(TreeNode node)
+        {
+            var m = node == null ? null : node.Tag as PaneMessage;
+            if (m == null) return null;
+            if (!String.IsNullOrEmpty(m.EntryId) && !String.IsNullOrEmpty(m.StoreId))
+                return Tuple.Create(m.EntryId.ToUpperInvariant(), m.StoreId.ToUpperInvariant(), "", "", "", 0L, default(PaneDirection));
+            return Tuple.Create("", "", m.Sender ?? "", m.Subject ?? "", m.Folder ?? "", m.Date.Ticks, m.Direction);
+        }
+
+        private Dictionary<Tuple<string,string,string,string,string,long,PaneDirection>, TreeNode> UniqueMessages()
+        {
+            return nodes.Values.GroupBy(MessageKey).Where(g => g.Key != null && g.Count() == 1)
+                .ToDictionary(g => g.Key, g => g.Single());
+        }
+
+        private void CaptureRefreshView()
+        {
+            if (nodes.Count == 0) { refreshView = null; return; }
+            var unique = UniqueMessages();
+            refreshView = new RefreshView
+            {
+                Expanded = unique.ToDictionary(pair => pair.Key, pair => pair.Value.IsExpanded),
+                Selected = MessageKey(tree.SelectedNode), Top = MessageKey(tree.TopNode)
+            };
+            if (refreshView.Selected != null && !unique.ContainsKey(refreshView.Selected)) refreshView.Selected = null;
+            if (refreshView.Top != null && !unique.ContainsKey(refreshView.Top)) refreshView.Top = null;
+        }
+
+        internal bool HasRefreshView { get { return refreshView != null; } }
+
+        internal bool FailRefresh(string message)
+        {
+            if (refreshView == null) return false;
+            refreshView = null;
+            ShowNavigationError(message + " Показаны предыдущие данные.");
+            return true;
+        }
+
+        private static bool IsBranchVisible(TreeNode node)
+        {
+            for (TreeNode ancestor = node.Parent; ancestor != null; ancestor = ancestor.Parent)
+                if (!ancestor.IsExpanded) return false;
+            return true;
+        }
+
+        private TreeNode RestoreRefreshView(RefreshView saved)
+        {
+            var unique = UniqueMessages();
+            // A new or ambiguous branch remains collapsed. Expand parents first,
+            // then enforce collapsed parents without erasing their children's state.
+            foreach (var pair in unique.OrderBy(pair => pair.Value.Level))
+            {
+                bool expanded;
+                if (saved.Expanded.TryGetValue(pair.Key, out expanded) && expanded)
+                    pair.Value.Expand();
+            }
+            foreach (var node in nodes.Values.OrderByDescending(n => n.Level))
+            {
+                var key = MessageKey(node);
+                bool expanded;
+                if (!unique.ContainsKey(key) || !saved.Expanded.TryGetValue(key, out expanded) || !expanded)
+                    node.Collapse(true);
+            }
+            TreeNode selected, top;
+            if (saved.Selected != null && unique.TryGetValue(saved.Selected, out selected))
+            {
+                while (selected != null && !IsBranchVisible(selected)) selected = selected.Parent;
+                if (selected != null) tree.SelectedNode = selected;
+            }
+            if (saved.Top != null && unique.TryGetValue(saved.Top, out top) && IsBranchVisible(top))
+                return top;
+            return null;
+        }
 
         internal event Action<string, string> OpenMail;
         internal event Action<string, string> SelectMail;
@@ -113,7 +196,7 @@ namespace OfficeTools.Unified.Tree
                 new ToolStripSeparator {Name="TreeGroupExport"}, exportMail, exportBranch, exportTree, exportArchive });
             expand.Click += delegate { tree.ExpandAll(); };
             collapse.Click += delegate { tree.CollapseAll(); };
-            refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) handler(); };
+            refresh.Click += delegate { var handler = RefreshRequested; if(handler != null) { CaptureRefreshView(); handler(); } };
             attachments.Click += delegate { var handler = AttachmentsRequested; if(handler != null) handler(); };
             exportMail.Click += delegate{ChooseMessageExport(0);};
             exportBranch.Click += delegate{ChooseMessageExport(1);};
@@ -261,6 +344,7 @@ namespace OfficeTools.Unified.Tree
 
         internal void SetStatus(string text)
         {
+            refreshView = null;
             ShowConversation(null, text ?? "");
         }
 
@@ -274,6 +358,11 @@ namespace OfficeTools.Unified.Tree
                 else if (value.IsPartial)
                     statusText = "Outlook не подтвердил полноту переписки.";
             }
+            if (HasRefreshView && (value == null || value.Nodes.Length == 0))
+            {
+                FailRefresh(statusText.Length == 0 ? "Не удалось обновить переписку." : statusText);
+                return;
+            }
             ShowConversation(value, statusText);
         }
 
@@ -284,6 +373,9 @@ namespace OfficeTools.Unified.Tree
             conversationStatusText = statusText;
             exportPartial=value!=null&&value.IsPartial;
             ShowNavigationError(null);
+            RefreshView saved = refreshView;
+            refreshView = null;
+            TreeNode restoredTop = null;
             tree.BeginUpdate();
             try
             {
@@ -321,7 +413,9 @@ namespace OfficeTools.Unified.Tree
                     }
                     tree.Visible = nodes.Count > 0;
                     TreeNode selected;
-                    if (value.SelectedId.HasValue && nodes.TryGetValue(value.SelectedId.Value, out selected))
+                    if (saved != null)
+                        restoredTop = RestoreRefreshView(saved);
+                    else if (value.SelectedId.HasValue && nodes.TryGetValue(value.SelectedId.Value, out selected))
                         SelectNode(selected);
                 }
             }
@@ -332,7 +426,8 @@ namespace OfficeTools.Unified.Tree
             tree.Visible = nodes.Count > 0;
             expand.Enabled = collapse.Enabled = attachments.Enabled = nodes.Count > 0;
             UpdateExportCommands();
-            if (tree.IsHandleCreated)
+            if (restoredTop != null && tree.IsHandleCreated) tree.TopNode = restoredTop;
+            if (saved == null && tree.IsHandleCreated)
                 SendMessage(tree.Handle, WmHorizontalScroll, new IntPtr(ScrollLeft), IntPtr.Zero);
         }
 

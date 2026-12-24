@@ -424,8 +424,7 @@ namespace OfficeTools.Unified.Tree
         private void RefreshSelection()
         {
             if (disposed || !visible || selectingMail) return;
-            hasSelection = false;
-            ObserveSelection();
+            ObserveSelectionCore(true);
         }
 
         private void Export(ExportRequest request)
@@ -463,7 +462,9 @@ namespace OfficeTools.Unified.Tree
             ReadLatest();
         }
 
-        private void ObserveSelection()
+        private void ObserveSelection() { ObserveSelectionCore(false); }
+
+        private void ObserveSelectionCore(bool refresh)
         {
             if (disposed || !visible || selectingMail)
                 return;
@@ -486,9 +487,11 @@ namespace OfficeTools.Unified.Tree
                 status = "Не удалось прочитать выделение Outlook.";
             }
 
-            if (hasSelection && Equals(desired, next))
+            bool sameSelection = hasSelection && Equals(desired, next);
+            if (sameSelection && !refresh)
                 return;
 
+            bool keepView = refresh && sameSelection && next != null && view.HasRefreshView;
             hasSelection = true;
             wantAttachments=false;wantArchive=false;
             desired = next;
@@ -496,7 +499,8 @@ namespace OfficeTools.Unified.Tree
             readRetries = 0;
             ready = false;
             debounce.Stop();
-            view.SetStatus(status);
+            if (keepView) view.ShowNavigationError(status);
+            else view.SetStatus(status);
             if (next != null)
             {
                 debounce.Interval = SelectionDelay;
@@ -569,7 +573,10 @@ namespace OfficeTools.Unified.Tree
                     }
                 }
                 else if (result == null)
-                    view.SetStatus("Не удалось загрузить переписку Outlook.");
+                {
+                    if (!view.FailRefresh("Не удалось загрузить переписку Outlook."))
+                        view.SetStatus("Не удалось загрузить переписку Outlook.");
+                }
                 else
                     view.SetConversation(result.Conversation);
             }
