@@ -464,7 +464,7 @@ namespace OfficeTools.Unified.Tree
 
         private void ObserveSelection() { ObserveSelectionCore(false); }
 
-        private void ObserveSelectionCore(bool refresh)
+        private void ObserveSelectionCore(bool refresh, Tuple<string, string> navigation = null)
         {
             if (disposed || !visible || selectingMail)
                 return;
@@ -491,7 +491,11 @@ namespace OfficeTools.Unified.Tree
             if (sameSelection && !refresh)
                 return;
 
-            bool keepView = refresh && sameSelection && next != null && view.HasRefreshView;
+            bool fromTree = navigation != null && next != null &&
+                string.Equals(navigation.Item1, next.Item1, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(navigation.Item2, next.Item2, StringComparison.OrdinalIgnoreCase);
+            if (fromTree) view.CaptureNavigationView();
+            bool keepView = next != null && view.HasRefreshView && (fromTree || (refresh && sameSelection));
             hasSelection = true;
             wantAttachments=false;wantArchive=false;
             desired = next;
@@ -627,15 +631,20 @@ namespace OfficeTools.Unified.Tree
                 return;
 
             string errorMessage;
+            bool selected = false;
             selectingMail = true;
             try
             {
-                TrySelectMailInExplorer(explorer, entryId, storeId, out errorMessage);
+                selected = TrySelectMailInExplorer(explorer, entryId, storeId, out errorMessage);
+                if (selected && !disposed && !ExplorerMailFocus.TryFocus(explorer, view, lastDockPosition != DockFloating))
+                    errorMessage = "Письмо выделено. Outlook не подтвердил передачу фокуса списку писем.";
             }
             finally
             {
                 selectingMail = false;
-                ObserveSelection();
+                // The user navigated inside this conversation: keep its branches, selection and scroll
+                // while the worker updates the result for the confirmed new Outlook selection.
+                ObserveSelectionCore(false, selected ? Tuple.Create(entryId, storeId) : null);
             }
             if (!disposed)
                 view.ShowNavigationError(errorMessage);
@@ -676,7 +685,7 @@ namespace OfficeTools.Unified.Tree
                 if (selectable != false)
                 {
                     selectionTouched = true;
-                    if (TryReplaceSelection(explorer, item))
+                    if (TryReplaceSelection(explorer, item) && ConfirmSelection(explorer, session, entryId, storeId))
                     {
                         selected = true;
                         ShowReadingPane(explorer);
@@ -695,7 +704,7 @@ namespace OfficeTools.Unified.Tree
                 native.CurrentFolder = (dynamic)targetFolder;
                 if (CanSelectInView(explorer, item) == false)
                     return false;
-                selected = TryReplaceSelection(explorer, item);
+                selected = TryReplaceSelection(explorer, item) && ConfirmSelection(explorer, session, entryId, storeId);
                 if (selected)
                     ShowReadingPane(explorer);
                 return selected;
@@ -772,6 +781,17 @@ namespace OfficeTools.Unified.Tree
             {
                 PaneHost.Release(selection);
             }
+        }
+
+        private static bool ConfirmSelection(object explorer, object session, string entryId, string storeId)
+        {
+            object current = null;
+            try
+            {
+                current = ReadSingleSelection(explorer);
+                return MatchesItem(session, current, entryId, storeId);
+            }
+            finally { PaneHost.Release(current); }
         }
 
         private static bool MatchesItem(object session, object item, string entryId, string storeId)

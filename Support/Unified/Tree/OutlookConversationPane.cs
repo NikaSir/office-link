@@ -36,10 +36,10 @@ namespace OfficeTools.Unified.Tree
         {
             Name = "conversationContent", Dock = DockStyle.Fill, Margin = Padding.Empty
         };
-        private readonly TreeView tree = new ConversationTreeView
+        private readonly ConversationTreeView tree = new ConversationTreeView
         {
             Name = "conversationTree", AccessibleName = "Дерево переписки",
-            AccessibleDescription = "Правый щелчок или Shift+F10 открывает меню письма. Enter открывает письмо в отдельном окне.",
+            AccessibleDescription = "Двойной щелчок показывает письмо в списке Outlook. Правый щелчок или Shift+F10 открывает меню письма. Enter открывает письмо в отдельном окне.",
             Dock = DockStyle.Fill, HideSelection = false, ShowNodeToolTips = true,
             Margin = Padding.Empty, BorderStyle = BorderStyle.None, RightToLeft = RightToLeft.No,
             DrawMode = TreeViewDrawMode.OwnerDrawText
@@ -110,6 +110,8 @@ namespace OfficeTools.Unified.Tree
             if (refreshView.Selected != null && !unique.ContainsKey(refreshView.Selected)) refreshView.Selected = null;
             if (refreshView.Top != null && !unique.ContainsKey(refreshView.Top)) refreshView.Top = null;
         }
+
+        internal void CaptureNavigationView() { CaptureRefreshView(); }
 
         internal bool HasRefreshView { get { return refreshView != null; } }
 
@@ -215,6 +217,13 @@ namespace OfficeTools.Unified.Tree
             {
                 if (args.Button == MouseButtons.Right)
                     ShowMailMenu(args.Node, args.Location);
+            };
+            tree.MailDoubleClicked += delegate(TreeNode node)
+            {
+                if (OpenableMessage(node) == null)
+                    return;
+                tree.SelectedNode = node;
+                InvokeMailAction(node, SelectMail);
             };
             tree.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs args)
             {
@@ -705,18 +714,52 @@ namespace OfficeTools.Unified.Tree
     internal sealed class ConversationTreeView : TreeView
     {
         private const int WmLeftButtonDoubleClick = 0x0203;
+        private const int WmLeftButtonUp = 0x0202;
+        private TreeNode pendingMail;
+        internal event Action<TreeNode> MailDoubleClicked;
+
+        private TreeViewHitTestInfo HitAt(IntPtr coordinates)
+        {
+            long position = coordinates.ToInt64();
+            return HitTest(unchecked((short)position), unchecked((short)(position >> 16)));
+        }
+
+        private static bool IsMailHit(TreeViewHitTestInfo hit)
+        {
+            return hit.Node != null &&
+                (hit.Location & (TreeViewHitTestLocations.Label | TreeViewHitTestLocations.Image)) != 0;
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!Capture) pendingMail = null;
+            base.OnMouseCaptureChanged(e);
+        }
 
         protected override void WndProc(ref Message message)
         {
             if (message.Msg == WmLeftButtonDoubleClick)
             {
-                long position = message.LParam.ToInt64();
-                int x = unchecked((short)position);
-                int y = unchecked((short)(position >> 16));
-                var location = HitTest(x, y).Location;
-                // Keep branch toggling on the expand/collapse button and keyboard.
-                if ((location & (TreeViewHitTestLocations.Label | TreeViewHitTestLocations.Image)) != 0)
+                var hit = HitAt(message.LParam);
+                // Do not pass a message-row double-click to native TVM expansion.
+                // Wait for the second button release before transferring keyboard focus.
+                if (IsMailHit(hit))
+                {
+                    pendingMail = hit.Node;
+                    Capture = true;
                     return;
+                }
+            }
+            if (message.Msg == WmLeftButtonUp && pendingMail != null)
+            {
+                var node = pendingMail;
+                pendingMail = null;
+                Capture = false;
+                var hit = HitAt(message.LParam);
+                var handler = MailDoubleClicked;
+                if (handler != null && node.TreeView == this && IsMailHit(hit) && hit.Node == node)
+                    handler(node);
+                return;
             }
             base.WndProc(ref message);
         }

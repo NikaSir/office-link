@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using OfficeTools.Unified.Tree;
 internal static class PaneTrialChecks {
@@ -14,6 +15,109 @@ internal static class PaneTrialChecks {
     private sealed class Pane : IOfficeTaskPane {}
     private static object New(Type t, params object[] args) {
         return Activator.CreateInstance(t, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, args, null);
+    }
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam);
+    [DllImport("user32.dll")] private static extern IntPtr GetFocus();
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern ushort RegisterClass(ref WindowClass wc);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern bool UnregisterClass(string name,IntPtr instance);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr CreateWindowEx(int ex,string cls,string text,int style,int x,int y,int width,int height,IntPtr parent,IntPtr id,IntPtr instance,IntPtr parameter);
+    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr DefWindowProc(IntPtr hwnd,uint msg,IntPtr wparam,IntPtr lparam);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
+    private delegate IntPtr WindowProc(IntPtr hwnd,uint msg,IntPtr wparam,IntPtr lparam);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    private struct WindowClass {
+        public uint style;
+        public WindowProc proc;
+        public int clsExtra, wndExtra;
+        public IntPtr instance,icon,cursor,background;
+        public string menu,name;
+    }
+    private static Point FindHit(TreeView tree,TreeNode node,TreeViewHitTestLocations wanted) {
+        int y=node.Bounds.Top+node.Bounds.Height/2;
+        for(int x=0;x<tree.ClientSize.Width;x++) {
+            var hit=tree.HitTest(x,y);
+            if(hit.Node==node && (hit.Location&wanted)!=0) return new Point(x,y);
+        }
+        throw new Exception("Test node must have a native hit region: "+wanted);
+    }
+    private static void Mouse(TreeView tree,int message,Point point) {
+        SendMessage(tree.Handle,message,new IntPtr(message==0x0202?0:1),new IntPtr((point.Y<<16)|(point.X&0xffff)));
+    }
+    private static void VerifyDoubleClick(OutlookPaneControl pane,TreeView tree,TreeNode root,TreeNode child) {
+        var select=typeof(OutlookPaneControl).GetEvent("SelectMail",Internal);
+        var open=typeof(OutlookPaneControl).GetEvent("OpenMail",Internal);
+        int selected=0,opened=0;string entry=null,store=null;
+        Action<string,string> navigate=(e,s)=>{selected++;entry=e;store=s;};
+        Action<string,string> openMail=(e,s)=>opened++;
+        select.GetAddMethod(true).Invoke(pane,new object[]{navigate});
+        open.GetAddMethod(true).Invoke(pane,new object[]{openMail});
+        try {
+            tree.SelectedNode=root;root.Expand();Application.DoEvents();
+            Point label=FindHit(tree,child,TreeViewHitTestLocations.Label);
+            Mouse(tree,0x0201,label);Mouse(tree,0x0202,label);
+            Require(selected==0&&opened==0,"Single click cannot navigate or open");
+            Mouse(tree,0x0203,label);
+            Require(selected==0,"Wait until the second mouse release before moving focus");
+            Mouse(tree,0x0202,label);
+            Require(selected==1&&opened==0&&entry=="AB"&&store=="CC"&&tree.SelectedNode==child,"Double click must select the exact clicked mail once, never open it");
+            Require(root.IsExpanded&&!tree.Nodes[1].IsExpanded,"Label double-click must not toggle either branch");
+            Point image=FindHit(tree,root,TreeViewHitTestLocations.Image);
+            Mouse(tree,0x0203,image);Mouse(tree,0x0202,image);
+            Require(selected==2&&entry=="AA"&&opened==0&&root.IsExpanded,"Image double-click must navigate without toggling or opening");
+            Point plus=FindHit(tree,root,TreeViewHitTestLocations.PlusMinus);
+            Mouse(tree,0x0201,plus);Mouse(tree,0x0202,plus);
+            Require(!root.IsExpanded&&selected==2,"Minus button still collapses without navigation");
+            Mouse(tree,0x0201,plus);Mouse(tree,0x0202,plus);
+            Require(root.IsExpanded&&selected==2,"Plus button still expands without navigation");
+            Mouse(tree,0x0203,label);
+            Mouse(tree,0x0202,new Point(1,tree.ClientSize.Height-1));
+            Require(selected==2,"Cancelled double-click must not navigate");
+        } finally {
+            select.GetRemoveMethod(true).Invoke(pane,new object[]{navigate});
+            open.GetRemoveMethod(true).Invoke(pane,new object[]{openMail});
+        }
+    }
+    private static void VerifyNavigationSelection(Assembly assembly) {
+        var controller=assembly.GetType("OfficeTools.Unified.Tree.OutlookPaneController",true);
+        var select=controller.GetMethod("TrySelectMailInExplorer",BindingFlags.Static|BindingFlags.NonPublic);
+        var explorer=new NavigationExplorer();
+        Func<string,bool> navigate=id=>{
+            object[] a={explorer,id,"CC",null};
+            bool ok=(bool)select.Invoke(null,a);
+            Require(ok==(a[3]==null),"Navigation outcome must match diagnostic");
+            return ok;
+        };
+        Require(navigate("AA")&&explorer.ReadingPane&&explorer.Clears==0,"Already selected mail remains selected and reading pane is shown");
+        Require(navigate("AB")&&explorer.Selected==explorer.Session.Second&&explorer.Clears==1,"Select exact message in same folder");
+        Require(navigate("AC")&&explorer.CurrentFolder==explorer.Session.Archive&&explorer.Selected==explorer.Session.Third,"Navigate to a message in another folder");
+        explorer.IgnoreAdd=true;
+        Require(!navigate("AD")&&explorer.CurrentFolder==explorer.Session.Archive&&explorer.Selected==explorer.Session.Third,"Unconfirmed actual selection is an error, not success");
+    }
+    private static void VerifyGridFocus(Form form,TreeView tree,Assembly assembly) {
+        var focus=assembly.GetType("OfficeTools.Unified.Tree.ExplorerMailFocus",true);
+        var find=focus.GetMethod("FindUniqueGrid",BindingFlags.Static|BindingFlags.NonPublic);
+        var transfer=focus.GetMethod("FocusUniqueGrid",BindingFlags.Static|BindingFlags.NonPublic);
+        var identity=focus.GetMethod("IsMailGrid",BindingFlags.Static|BindingFlags.NonPublic);
+        Require((bool)identity.Invoke(null,new object[]{"OutlookGrid",4704})&&(bool)identity.Invoke(null,new object[]{"SUPERGRID",4704})&&
+            !(bool)identity.Invoke(null,new object[]{"OutlookGrid",4705})&&!(bool)identity.Invoke(null,new object[]{"EDIT",4704}),"Only known message-grid classes and ID may receive focus");
+        WindowProc proc=DefWindowProc;IntPtr instance=GetModuleHandle(null);
+        var wc=new WindowClass{proc=proc,instance=instance,name="OutlookGrid"};
+        Require(RegisterClass(ref wc)!=0,"Register isolated native grid fixture");
+        IntPtr grid=IntPtr.Zero,other=IntPtr.Zero;
+        try {
+            grid=CreateWindowEx(0,"OutlookGrid","",0x50010000,0,0,20,20,form.Handle,new IntPtr(4704),instance,IntPtr.Zero);
+            Require(grid!=IntPtr.Zero&& (IntPtr)find.Invoke(null,new object[]{form.Handle})==grid,"Find only local unique grid");
+            form.Activate();tree.Focus();
+            Require((bool)transfer.Invoke(null,new object[]{form.Handle})&&GetFocus()==grid,"Native focus reaches the message-list window, not merely its parent");
+            other=CreateWindowEx(0,"OutlookGrid","",0x50010000,30,0,20,20,form.Handle,new IntPtr(4704),instance,IntPtr.Zero);
+            Require(other!=IntPtr.Zero&&(IntPtr)find.Invoke(null,new object[]{form.Handle})==IntPtr.Zero&&!(bool)transfer.Invoke(null,new object[]{form.Handle}),"Ambiguous grids must not receive forced focus");
+            Require((IntPtr)find.Invoke(null,new object[]{tree.Handle})==IntPtr.Zero,"No focus on controls in other window hierarchies");
+        } finally {
+            if(other!=IntPtr.Zero)DestroyWindow(other);
+            if(grid!=IntPtr.Zero)DestroyWindow(grid);
+            UnregisterClass("OutlookGrid",instance);GC.KeepAlive(proc);
+        }
     }
     private static void VerifyRegistry(Form registry,ListView list,bool dark,string output) {
         registry.Show();Application.DoEvents();
@@ -108,6 +212,15 @@ internal static class PaneTrialChecks {
             var setConversation=typeof(OutlookPaneControl).GetMethod("SetConversation",Internal);
             setConversation.Invoke(pane,new[]{New(conversationType,"",fixture,2,null,replyNone,false)});
             tree.Nodes[0].Expand();tree.Nodes[1].Collapse();tree.SelectedNode=tree.Nodes[0].Nodes[0];tree.TopNode=tree.Nodes[0];
+            VerifyDoubleClick(pane,tree,tree.Nodes[0],tree.Nodes[0].Nodes[0]);
+            VerifyNavigationSelection(asm);
+            VerifyGridFocus(form,tree,asm);
+            tree.Nodes[0].Expand();tree.Nodes[1].Collapse();tree.SelectedNode=tree.Nodes[0].Nodes[0];tree.TopNode=tree.Nodes[0];
+            // Navigation uses the same snapshot as explicit refresh. It must not
+            // allow the worker's new selected ID to expand a previously collapsed branch.
+            typeof(OutlookPaneControl).GetMethod("CaptureNavigationView",Internal).Invoke(pane,null);
+            setConversation.Invoke(pane,new[]{New(conversationType,"",fixture,4,null,replyNone,false)});
+            Require(tree.Nodes[0].IsExpanded&&!tree.Nodes[1].IsExpanded&&tree.SelectedNode==tree.Nodes[0].Nodes[0],"Navigation reload preserves branch and clicked mail");
             bar.Items["TreeRefresh"].PerformClick();Require(requested==1,"Refresh must request a new read");
             Require(tree.Nodes[0].IsExpanded&&!tree.Nodes[1].IsExpanded,"Refresh must not clear current branches while loading");
             var updated=Array.CreateInstance(type,5);
@@ -179,4 +292,50 @@ internal static class PaneTrialChecks {
         }
         return 0;
     }
+}
+
+
+// Public fake objects so late-bound calls from the packaged DLL resolve like COM.
+public sealed class NavigationFolder {
+    public string EntryID {get;set;}
+    public string StoreID {get{return "CC";}}
+}
+public sealed class NavigationMessage {
+    public string EntryID {get;set;}
+    public NavigationFolder Parent {get;set;}
+}
+public sealed class NavigationSession {
+    public NavigationFolder Inbox=new NavigationFolder{EntryID="01"};
+    public NavigationFolder Archive=new NavigationFolder{EntryID="02"};
+    public NavigationMessage First,Second,Third,Fourth;
+    public NavigationSession() {
+        First=new NavigationMessage{EntryID="AA",Parent=Inbox};
+        Second=new NavigationMessage{EntryID="AB",Parent=Inbox};
+        Third=new NavigationMessage{EntryID="AC",Parent=Archive};
+        Fourth=new NavigationMessage{EntryID="AD",Parent=Archive};
+    }
+    public object GetItemFromID(string id,object store) {
+        return new[]{First,Second,Third,Fourth}.FirstOrDefault(m=>m.EntryID==id);
+    }
+    public bool CompareEntryIDs(string a,string b){return a==b;}
+}
+public sealed class NavigationSelection {
+    private readonly NavigationMessage message;
+    public NavigationSelection(NavigationMessage message){this.message=message;}
+    public int Count {get{return message==null?0:1;}}
+    public NavigationMessage this[int n] {get{return n==1?message:null;}}
+}
+public sealed class NavigationExplorer {
+    public NavigationSession Session {get;private set;}
+    public NavigationMessage Selected {get;set;}
+    public NavigationFolder CurrentFolder {get;set;}
+    public bool ReadingPane,IgnoreAdd;
+    public int Clears;
+    public NavigationExplorer(){Session=new NavigationSession();CurrentFolder=Session.Inbox;Selected=Session.First;}
+    public NavigationSelection Selection {get{return new NavigationSelection(Selected);}}
+    public bool IsItemSelectableInView(NavigationMessage message){return CurrentFolder==message.Parent;}
+    public void ClearSelection(){Selected=null;Clears++;}
+    public void AddToSelection(NavigationMessage message){if(!IgnoreAdd||message!=Session.Fourth)Selected=message;}
+    public bool IsPaneVisible(int pane){return ReadingPane;}
+    public void ShowPane(int pane,bool visible){ReadingPane=visible;}
 }
