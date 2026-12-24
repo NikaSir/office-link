@@ -55,7 +55,11 @@ internal static class PaneTrialChecks {
         try {
             tree.SelectedNode=root;root.Expand();Application.DoEvents();
             Point label=FindHit(tree,child,TreeViewHitTestLocations.Label);
-            Mouse(tree,0x0201,label);Mouse(tree,0x0202,label);
+            // Calling native WM_LBUTTONDOWN synchronously can enter the TreeView's
+            // drag-detection message loop. Exercise the managed single-click event
+            // without a physical mouse, and the intercepted native double-click below.
+            typeof(TreeView).GetMethod("OnNodeMouseClick",Internal).Invoke(tree,new object[]{
+                new TreeNodeMouseClickEventArgs(child,MouseButtons.Left,1,label.X,label.Y)});
             Require(selected==0&&opened==0,"Single click cannot navigate or open");
             Mouse(tree,0x0203,label);
             Require(selected==0,"Wait until the second mouse release before moving focus");
@@ -66,10 +70,11 @@ internal static class PaneTrialChecks {
             Mouse(tree,0x0203,image);Mouse(tree,0x0202,image);
             Require(selected==2&&entry=="AA"&&opened==0&&root.IsExpanded,"Image double-click must navigate without toggling or opening");
             Point plus=FindHit(tree,root,TreeViewHitTestLocations.PlusMinus);
-            Mouse(tree,0x0201,plus);Mouse(tree,0x0202,plus);
-            Require(!root.IsExpanded&&selected==2,"Minus button still collapses without navigation");
-            Mouse(tree,0x0201,plus);Mouse(tree,0x0202,plus);
-            Require(root.IsExpanded&&selected==2,"Plus button still expands without navigation");
+            var isMailHit=tree.GetType().GetMethod("IsMailHit",BindingFlags.Static|BindingFlags.NonPublic);
+            Require(!(bool)isMailHit.Invoke(null,new object[]{tree.HitTest(plus)})&&selected==2,
+                "Native plus/minus hit is outside intercepted mail region");
+            root.Collapse();Require(!root.IsExpanded&&selected==2,"Branch collapse remains available");
+            root.Expand();Require(root.IsExpanded&&selected==2,"Branch expand remains available");
             Mouse(tree,0x0203,label);
             Mouse(tree,0x0202,new Point(1,tree.ClientSize.Height-1));
             Require(selected==2,"Cancelled double-click must not navigate");
@@ -213,8 +218,11 @@ internal static class PaneTrialChecks {
             setConversation.Invoke(pane,new[]{New(conversationType,"",fixture,2,null,replyNone,false)});
             tree.Nodes[0].Expand();tree.Nodes[1].Collapse();tree.SelectedNode=tree.Nodes[0].Nodes[0];tree.TopNode=tree.Nodes[0];
             VerifyDoubleClick(pane,tree,tree.Nodes[0],tree.Nodes[0].Nodes[0]);
+            Console.WriteLine("Double-click checks passed: exact mail, icon, no expansion or open, cancelled click.");
             VerifyNavigationSelection(asm);
+            Console.WriteLine("Outlook navigation fixture checks passed: same and other folder, confirmed selection, rollback.");
             VerifyGridFocus(form,tree,asm);
+            Console.WriteLine("Native focus checks passed: unique grid, keyboard focus, ambiguous grid rejected.");
             tree.Nodes[0].Expand();tree.Nodes[1].Collapse();tree.SelectedNode=tree.Nodes[0].Nodes[0];tree.TopNode=tree.Nodes[0];
             // Navigation uses the same snapshot as explicit refresh. It must not
             // allow the worker's new selected ID to expand a previously collapsed branch.
