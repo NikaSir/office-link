@@ -63,7 +63,7 @@ namespace OfficeTools.Unified
             string links = (one ? "<button id=\"OfficeTools1C\" label=\"Вставить ссылку 1С\" image=\"OfficeTools1C\" size=\"large\" onAction=\"Paste1CLink\"/>" : "") +
                 (files ? "<button id=\"OfficeToolsFile\" label=\"Ссылка на файл\" image=\"OfficeToolsFile\" size=\"large\" onAction=\"PasteFileLink\"/>" +
                 "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" image=\"OfficeToolsFolder\" size=\"large\" onAction=\"PasteFolderLink\"/>" : "");
-            string modules = ((explorer || read) && settings.Tree ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" image=\"OfficeToolsTree\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
+            string modules = ((explorer || read) ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" image=\"OfficeToolsTree\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
                 (!word && settings.Agenda ? "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" image=\"OfficeToolsAgenda\" size=\"large\" onAction=\"OpenAgenda\"/>" : "");
 #if OFFICE_TOOLS_SETTINGS
             modules += "<button id=\"OfficeToolsSettings\" label=\"Настройки\" image=\"OfficeToolsSettings\" size=\"large\" onAction=\"OpenSettings\"/>";
@@ -105,7 +105,20 @@ namespace OfficeTools.Unified
             if (cursor.Tail != " " || !cursor.Selected) throw new Exception("Adjacent links must be separated and caret must be after the separator");
             var none = new AddinSettings { Outlook1C=false, OutlookFiles=false, Word1C=false, WordFiles=false, Tree=false, Agenda=false };
             string ribbon = Ribbon("Microsoft.Outlook.Explorer",none);
-            if(ribbon.Contains("Paste1CLink")||ribbon.Contains("ShowConversation")||ribbon.Contains("OpenAgenda"))throw new Exception("Disabled command shown");
+            if(ribbon.Contains("Paste1CLink")||ribbon.Contains("OpenAgenda"))throw new Exception("Disabled command shown");
+            // A standard tree command stays discoverable even if a migrated preference
+            // disables execution. The click handler still enforces the saved preference.
+            foreach(var host in new[]{"Microsoft.Outlook.Explorer","Microsoft.Outlook.Mail.Read"})
+            {
+                foreach(var settings in new[]{none,new AddinSettings()})
+                {
+                    var xml=Ribbon(host,settings);
+                    if(!xml.Contains("id=\"OfficeToolsTree\"")||!xml.Contains("onAction=\"ShowConversation\""))
+                        throw new Exception("Tree command missing from supported ribbon: "+host);
+                }
+            }
+            foreach(var host in new[]{"Microsoft.Outlook.Mail.Compose","Microsoft.Word.Document"})
+                if(Ribbon(host,new AddinSettings()).Contains("ShowConversation"))throw new Exception("Unexpected tree command: "+host);
             var local = FromPath(@"C:\Docs\Отчёт #1%20.docx", false, false);
             if (local.Address != @"C:\Docs\Отчёт #1%20.docx" || local.Caption != "Отчёт #1%20.docx") throw new Exception("Office hyperlink must receive original Unicode local path and caption");
             var unc = FromPath(@"\\server\share\Папка", true, false);

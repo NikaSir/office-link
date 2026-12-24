@@ -16,7 +16,8 @@ using NikaS.OfficeLinkText;
 [assembly: AssemblyCompany("Office Tools")]
 #if OFFICE_TOOLS_ADDIN
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.2")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta002")]
 #else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]

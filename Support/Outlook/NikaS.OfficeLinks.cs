@@ -17,7 +17,8 @@ using Microsoft.CSharp.RuntimeBinder;
 [assembly: AssemblyCompany("Office Tools")]
 #if OFFICE_TOOLS_ADDIN
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.2")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta002")]
 #else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
@@ -193,8 +194,9 @@ namespace NikaS.OfficeLinks
             object window = null, selection = null, item = null, folder = null;
             try
             {
+                OfficeTools.Unified.AddinSettings.Require("tree");
                 if (!OfficeTools.Unified.ModuleCommands.TreeEnabled())
-                    throw new InputError("Дерево переписки отключено или обнаружена конфликтующая регистрация. Проверьте настройки Office Tools и расширения.");
+                    throw new InputError("Не удалось подтвердить регистрацию дерева. Проверьте Office Tools Add-in и отсутствие отдельной регистрации дерева в разделе «Расширения» Launcher.");
                 if (host == null || control == null)
                     throw new InputError("Выберите письмо или встречу в Outlook.");
                 window = ((dynamic)control).Context;
