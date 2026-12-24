@@ -69,9 +69,10 @@ namespace OfficeTools.Unified.Tree
                     !(error is InvalidOperationException) && !(error is UnauthorizedAccessException) &&
                     !(error is ArgumentException))
                     throw;
+                int? code=WorkerExitCode();
                 StopWorker();
-                return new PaneReadResult(PaneConversation.Message("Не удалось загрузить переписку через Ленту Outlook."),
-                    error is IOException);
+                return new PaneReadResult(PaneConversation.Message(DescribeFailure(error,code)),
+                    error is IOException && code!=42 && code!=43);
             }
             finally
             {
@@ -190,6 +191,37 @@ namespace OfficeTools.Unified.Tree
                 package.Dispose();
                 throw;
             }
+        }
+
+        private int? WorkerExitCode()
+        {
+            lock(gate)
+            {
+                if(worker==null)return null;
+                try
+                {
+                    if(worker.Process.HasExited||worker.Process.WaitForExit(250))return worker.Process.ExitCode;
+                }
+                catch(InvalidOperationException){} catch(Win32Exception){}
+                return null;
+            }
+        }
+
+        internal static string DescribeFailure(Exception error,int? exitCode)
+        {
+            if(exitCode==42)return "Mail Ticker отказал в запуске дерева (код 42). Проверьте настройки и версию Office Tools.";
+            if(exitCode==43)return "Mail Ticker отклонил параметры запроса (код 43). Проверьте согласованность комплекта Office Tools.";
+            if(exitCode.HasValue)return "Обработчик Mail Ticker завершился до ответа (код "+exitCode.Value.ToString(CultureInfo.InvariantCulture)+").";
+            if(error is InvalidDataException)return "Mail Ticker вернул несовместимый ответ. Проверьте версию комплекта.";
+            if(error is IOException)return "Прерван обмен с Mail Ticker (0x"+unchecked((uint)error.HResult).ToString("X8",CultureInfo.InvariantCulture)+").";
+            return "Не удалось запустить обработчик Mail Ticker (0x"+unchecked((uint)error.HResult).ToString("X8",CultureInfo.InvariantCulture)+").";
+        }
+
+        internal static void Check()
+        {
+            var error=new EndOfStreamException("private content");
+            if(!DescribeFailure(error,42).Contains("42")||!DescribeFailure(error,43).Contains("43")||
+                DescribeFailure(error,null).Contains("private content"))throw new Exception("Safe worker diagnostics");
         }
 
         private void StopWorker()

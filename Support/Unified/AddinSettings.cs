@@ -70,26 +70,22 @@ namespace OfficeTools.Unified
             catch(FileNotFoundException){return null;}
             catch(DirectoryNotFoundException){return null;}
         }
-        internal static AddinSettings FromLegacy(string raw,bool? enabled)
+        internal static AddinSettings FromLegacy(string raw)
         {
+            // Validate and preserve every other legacy preference. The experiment
+            // was opt-in; its old disabled default is not a standard user choice.
             var result=Parse(raw);
-            if(enabled.HasValue)result.Tree=result.Tree&&enabled.Value;
+            result.Tree=true;
             return result;
         }
-        internal static bool? LegacyTreePreference()
-        {
-            using(var root=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
-            using(var key=root.OpenSubKey(UnifiedRibbon))
-                return key==null||!Equals(key.GetValue("OfficeToolsAddinOwner"),UnifiedOwner)?(bool?)null:Equals(key.GetValue("TreeExperimentEnabled"),1);
-        }
-        internal static AddinSettings ReadFromDirectory(string directory,bool legacyChoice)
+        internal static AddinSettings ReadFromDirectory(string directory)
         {
             string raw=ReadRaw(Path.Combine(directory,"settings.v2.txt"));
-            return raw==null?FromLegacy(ReadRaw(Path.Combine(directory,"settings.v1.txt")),legacyChoice):Parse(raw);
+            return raw==null?FromLegacy(ReadRaw(Path.Combine(directory,"settings.v1.txt"))):Parse(raw);
         }
         internal static AddinSettings Read()
         {
-            return ReadFromDirectory(DirectoryPath,LegacyTreePreference()??true);
+            return ReadFromDirectory(DirectoryPath);
         }
         internal static AddinSettings RibbonSettings()
         {
@@ -140,9 +136,9 @@ namespace OfficeTools.Unified
         internal static void Check()
         {
             var defaults=Parse(null);if(!defaults.Word1C||!defaults.Tree||defaults.Theme!="system")throw new Exception("Defaults");
-            if(!FromLegacy(null,null).Tree||!FromLegacy(null,true).Tree||FromLegacy(null,false).Tree)throw new Exception("Legacy choice migration");
-            if(FromLegacy(Serialize(new AddinSettings{Tree=false,Theme="dark"}),true).Tree ||
-                FromLegacy(Serialize(new AddinSettings{Tree=false,Theme="dark"}),true).Theme!="dark")throw new Exception("Legacy settings migration");
+            if(!FromLegacy(null).Tree)throw new Exception("Fresh standard tree must default on");
+            var migrated=FromLegacy(Serialize(new AddinSettings{Tree=false,Theme="dark",WordFiles=false}));
+            if(!migrated.Tree||migrated.Theme!="dark"||migrated.WordFiles)throw new Exception("Standard migration must enable tree and preserve other settings");
             var sample=new AddinSettings { WordFiles=false, Outlook1C=false, Tree=false, Theme="dark" };
             var copy=Parse(Serialize(sample));
             if(copy.WordFiles||copy.Outlook1C||copy.Tree||copy.Theme!="dark"||!copy.Agenda)throw new Exception("Roundtrip");
@@ -151,6 +147,11 @@ namespace OfficeTools.Unified
             try{
                 if(ReadRaw(path)!=null || Directory.Exists(directory))throw new Exception("Read created settings");
                 Save(path,null,sample);
+                if(!ReadFromDirectory(directory).Tree||ReadFromDirectory(directory).WordFiles)throw new Exception("Legacy off cannot disable standard tree");
+                string current=Path.Combine(directory,"settings.v2.txt");
+                Save(current,null,sample);
+                if(ReadFromDirectory(directory).Tree)throw new Exception("Explicit current opt-out must persist");
+                File.Delete(current);
                 string original=ReadRaw(path);
                 Save(path,original,defaults);
                 bool conflict=false;try{Save(path,original,sample);}catch(IOException){conflict=true;}

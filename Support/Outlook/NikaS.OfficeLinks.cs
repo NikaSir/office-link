@@ -17,8 +17,8 @@ using Microsoft.CSharp.RuntimeBinder;
 [assembly: AssemblyCompany("Office Tools")]
 #if OFFICE_TOOLS_ADDIN
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.2")]
-[assembly: AssemblyInformationalVersion("1.1.0-beta002")]
+[assembly: AssemblyFileVersion("1.1.0.3")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta003")]
 #else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
@@ -450,6 +450,7 @@ namespace NikaS.OfficeLinks
 #if OFFICE_TOOLS_ADDIN
             OfficeTools.Unified.FileLinks.Check();
             OfficeTools.Unified.ModuleCommands.Check();
+            OfficeTools.Unified.Tree.PaneWorkerClient.Check();
 #endif
         }
     }

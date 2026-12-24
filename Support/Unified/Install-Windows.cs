@@ -13,11 +13,11 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.2")]
-[assembly: AssemblyInformationalVersion("1.1.0-beta002")]
+[assembly: AssemblyFileVersion("1.1.0.3")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta003")]
 
 internal static class AddinSetup {
-    const string Version = "1.1.0-beta002";
+    const string Version = "1.1.0-beta003";
     const string Owner = "OfficeToolsAddinOwner";
     const string PaneId = "{A1B3B76E-4102-4A90-9F4B-5C412C20527B}";
     const string PaneProg = "OfficeTools.Addin.Outlook.TreePane";
@@ -185,8 +185,6 @@ internal static class AddinSetup {
     static void Change(RegistryKey root,Host h,bool remove,string dll,string assembly,Action verify,Action closed){
         bool installed;int load;int[] previous=Validate(root,h,out installed,out load);
         if(remove&&!installed)return;
-        int legacyTree=1;
-        if(installed&&h.Name=="Outlook")using(var previousRibbon=root.OpenSubKey(h.Ribbon))legacyTree=Equals(previousRibbon.GetValue("TreeExperimentEnabled"),1)?1:0;
         closed();Snapshot(root,h);
         try{
             closed();
@@ -207,7 +205,12 @@ internal static class AddinSetup {
                     k.SetValue("FriendlyName","Office Tools Add-in");
                     k.SetValue("Description","Office Tools: ссылки и согласованные команды.");
                     k.SetValue("PackageVersion",Version);
-                    if(h.Name=="Outlook")k.SetValue("TreeExperimentEnabled",legacyTree,RegistryValueKind.DWord);
+                    if(h.Name=="Outlook"){
+                        // Capability identifies standard v2 preferences independently
+                        // of future package versions. The old experiment flag is retired.
+                        k.SetValue("TreePreferenceSchema",2,RegistryValueKind.DWord);
+                        k.SetValue("TreeExperimentEnabled",1,RegistryValueKind.DWord);
+                    }
                     for(int i=0;i<previous.Length;i++)k.SetValue("Previous"+i,previous[i],RegistryValueKind.DWord);
                     SetLoad(k,load);
                 }
@@ -430,10 +433,10 @@ internal static class AddinSetup {
                         using(var pane=root.OpenSubKey(@"Software\Classes\OfficeTools.Addin.Outlook.TreePane\CLSID"))
                             Assert(pane!=null&&Equals(pane.GetValue(""),"{A1B3B76E-4102-4A90-9F4B-5C412C20527B}"),"unified pane control registered");
                         Assert(!Exists(root,@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook.TreePane"),"pane is not a second Outlook add-in");
-                        using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),1),"new tree enabled");
+                        using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),1)&&Equals(k.GetValue("TreePreferenceSchema"),2),"new standard tree enabled");
                         using(var k=root.OpenSubKey(h.Ribbon,true))k.SetValue("TreeExperimentEnabled",0,RegistryValueKind.DWord);
                         install();
-                        using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),0),"disabled choice survives update");
+                        using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),1)&&Equals(k.GetValue("TreePreferenceSchema"),2),"upgrade retires old experiment flag");
                         using(var k=root.OpenSubKey(h.Ribbon,true))k.SetValue("TreeExperimentEnabled",1,RegistryValueKind.DWord);
                         install();
                         using(var k=root.OpenSubKey(h.Ribbon))Assert(Equals(k.GetValue("TreeExperimentEnabled"),1),"enabled choice survives update");
