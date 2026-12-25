@@ -29,7 +29,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
-    if($metadata.ProductVersion -ne '1.1.1-beta005' -or $metadata.FileVersion -ne '1.1.1.5'){throw 'Unified candidate version metadata mismatch'}
+    if($metadata.ProductVersion -ne '1.1.1-beta006' -or $metadata.FileVersion -ne '1.1.1.6'){throw 'Unified candidate version metadata mismatch'}
     $verifySettings=$asm.GetType('OfficeTools.Unified.ModuleCommands',$true).GetMethod('VerifySettingsAt',[Reflection.BindingFlags]'Static,NonPublic')
     $fixtureSettings=Join-Path $out "settings-verification-$hostName"
     New-Item $fixtureSettings -ItemType Directory -Force | Out-Null
@@ -97,14 +97,18 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         $buttons = @($xml.SelectNodes("//*[local-name()='button']"))
         $expected = switch ($id) {
             'Microsoft.Word.Document' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenSettings') }
-            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
             'Microsoft.Outlook.Mail.Compose' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenAgenda','OpenSettings') }
-            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
         }
         if ((($buttons | ForEach-Object { $_.onAction }) -join ',') -ne ($expected -join ',')) { throw 'Unexpected commands' }
         if ($xml.DocumentElement.loadImage -ne "LoadImage") { throw "Every Office Tools ribbon must load its own icons" }
         foreach ($b in $buttons) {
             if (!$connect.GetMethod($b.onAction)) { throw "Missing callback" }
+            if ($b.id -eq 'OfficeToolsForward') {
+                if ($b.imageMso -ne 'Forward' -or $b.HasAttribute('image')) { throw 'Unexpected forward icon' }
+                continue
+            }
             if ($b.image -ne $b.id -or $b.HasAttribute("imageMso")) { throw "Each command needs its own image: $($b.id)" }
             $picture = $instance.LoadImage($b.image)
             if (!$picture -or ![Runtime.InteropServices.Marshal]::IsComObject($picture)) { throw "Missing COM picture: $($b.id)" }

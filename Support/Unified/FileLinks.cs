@@ -95,6 +95,8 @@ namespace OfficeTools.Unified
                 "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" image=\"OfficeToolsFolder\" size=\"large\" onAction=\"PasteFolderLink\"/>" : "");
             string modules = ((explorer || read) ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" image=\"OfficeToolsTree\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
                 (!word && settings.Agenda ? "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" image=\"OfficeToolsAgenda\" size=\"large\" onAction=\"OpenAgenda\"/>" : "");
+            if (explorer || read)
+                modules += "<button id=\"OfficeToolsForward\" label=\"Переслать\" imageMso=\"Forward\" size=\"large\" onAction=\"ForwardMessage\"/>";
 #if OFFICE_TOOLS_SETTINGS
             modules += "<button id=\"OfficeToolsSettings\" label=\"Настройки\" image=\"OfficeToolsSettings\" size=\"large\" onAction=\"OpenSettings\"/>";
 #endif
@@ -145,10 +147,16 @@ namespace OfficeTools.Unified
                     var xml=Ribbon(host,settings);
                     if(!xml.Contains("id=\"OfficeToolsTree\"")||!xml.Contains("onAction=\"ShowConversation\""))
                         throw new Exception("Tree command missing from supported ribbon: "+host);
+                    if (!xml.Contains("id=\"OfficeToolsForward\"") || !xml.Contains("onAction=\"ForwardMessage\""))
+                        throw new Exception("Forward command missing from supported ribbon: " + host);
                 }
             }
             foreach(var host in new[]{"Microsoft.Outlook.Mail.Compose","Microsoft.Word.Document"})
-                if(Ribbon(host,new AddinSettings()).Contains("ShowConversation"))throw new Exception("Unexpected tree command: "+host);
+                {
+                    var xml = Ribbon(host, new AddinSettings());
+                    if (xml.Contains("ShowConversation") || xml.Contains("ForwardMessage"))
+                        throw new Exception("Unexpected mail reading command: " + host);
+                }
             // Run against generated XML, including native control IDs and isolation
             // of each Outlook ribbon. No command handler or send behavior is replaced.
             foreach(bool explorer in new[]{true,false}){

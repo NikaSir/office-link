@@ -41,6 +41,7 @@ namespace NikaS.OfficeLinks
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
         [DispId(4)] void OnStartupComplete(
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
+        [DispId(8)] void ForwardMessage([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(5)] void OnBeginShutdown(
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
     }
@@ -185,6 +186,52 @@ namespace NikaS.OfficeLinks
             catch (InputError ex) { NotifyModule("Календарь", ex.Message); }
             catch (Exception) { NotifyModule("Календарь", "Не удалось открыть Agenda. Проверьте согласованный комплект Office Tools и Runtime."); }
             finally { working = false; }
+        }
+
+        public void ForwardMessage(object control)
+        {
+            if (working) return;
+            working = true;
+            object window = null, active = null, selection = null, item = null, draft = null;
+            try
+            {
+                const string selectMessage = "Выберите одно полученное или отправленное письмо.";
+                if (host == null || control == null) throw new InputError(selectMessage);
+                window = ((dynamic)control).Context;
+                active = ((dynamic)host).ActiveWindow();
+                if (window == null || !Same(window, active)) throw new InputError(selectMessage);
+
+                int kind = (int)((dynamic)window).Class;
+                if (kind == 34)
+                {
+                    selection = ((dynamic)window).Selection;
+                    if ((int)((dynamic)selection).Count == 1) item = ((dynamic)selection).Item(1);
+                }
+                else if (kind == 35)
+                {
+                    item = ((dynamic)window).CurrentItem;
+                }
+
+                if (item == null || (int)((dynamic)item).Class != 43 || !(bool)((dynamic)item).Sent)
+                    throw new InputError(selectMessage);
+
+                draft = ((dynamic)item).Forward();
+                ((dynamic)draft).Display(false);
+            }
+            catch (InputError ex) { NotifyModule("Переслать", ex.Message); }
+            catch (Exception) { NotifyModule("Переслать", "Outlook не смог открыть черновик пересылки."); }
+            finally
+            {
+                try
+                {
+                    ReleaseModuleObject(draft);
+                    ReleaseModuleObject(item);
+                    ReleaseModuleObject(selection);
+                    ReleaseModuleObject(active);
+                    ReleaseModuleObject(window);
+                }
+                finally { working = false; }
+            }
         }
 
         public void ShowConversation(object control)
