@@ -327,7 +327,7 @@ internal static class AddinSetup {
         Deploy(target,names,payload);
     }
     static void CheckSettingsDeployment(){
-        string docs=Path.Combine(Path.GetTempPath(),"OfficeToolsDeployment-"+Guid.NewGuid().ToString("N"));
+        string docs=Path.Combine(Path.GetTempPath(),"OT-"+Guid.NewGuid().ToString("N").Substring(0,12));
         try{
             string exeHash=Hash(Payload(SettingsLayout.Executable)),configHash=Hash(Payload(SettingsLayout.Configuration));
             string legacy=Path.Combine(docs,"Office Tools","Extensions","Settings",exeHash+"-"+configHash);
