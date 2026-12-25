@@ -12,8 +12,8 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.8")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyFileVersion(SettingsLayout.FileVersion)]
+[assembly: AssemblyInformationalVersion(SettingsLayout.Version)]
 
 namespace OfficeTools
 {
@@ -65,21 +65,33 @@ namespace OfficeTools
 
     internal sealed class SettingsWindow : NikaSWindow
     {
-        readonly string file, original;
+        readonly string file, original, ribbonFile, originalRibbon;
         readonly NikaSSettingsPages pages=new NikaSSettingsPages{Dock=DockStyle.Fill};
         readonly NikaSSettingsTabStrip tabs;
         readonly NikaSSettingsCheckBox outlook1c=Check("Ссылка 1С"),outlookFiles=Check("Ссылки на файлы и папки"),
             word1c=Check("Ссылка 1С"),wordFiles=Check("Ссылки на файлы и папки"),
             agenda=Check("Календарь Office Agenda"),tree=Check("Включить дерево переписки");
+        readonly NikaSSettingsCheckBox mainReply=Check("Ответить"),mainAll=Check("Ответить всем"),mainForward=Check("Переслать"),
+            readReply=Check("Ответить"),readAll=Check("Ответить всем"),readForward=Check("Переслать");
         readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.1.0",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия "+SettingsLayout.Version,Name="Version"};
         readonly Icon ownedIcon;
 
         internal SettingsWindow(string path,bool remember)
         {
             file=path;original=AddinSettings.ReadRaw(path);var initial=path==AddinSettings.SettingsPath&&original==null?AddinSettings.FromLegacy(AddinSettings.ReadRaw(AddinSettings.LegacySettingsPath)):AddinSettings.Parse(original);
+            ribbonFile=Path.Combine(Path.GetDirectoryName(file),NativeRibbonPreferences.FileName);
+            originalRibbon=AddinSettings.ReadRaw(ribbonFile);
+            bool invalidRibbon=false;
+            NativeRibbonPreferences native;
+            try{native=NativeRibbonPreferences.Parse(originalRibbon);}
+            catch(InvalidDataException){native=new NativeRibbonPreferences();invalidRibbon=true;}
+            mainReply.Checked=native.ExplorerReply;mainAll.Checked=native.ExplorerReplyAll;mainForward.Checked=native.ExplorerForward;
+            readReply.Checked=native.ReadReply;readAll.Checked=native.ReadReplyAll;readForward.Checked=native.ReadForward;
+            mainReply.AccessibleName="Главное окно: Ответить";mainAll.AccessibleName="Главное окно: Ответить всем";mainForward.AccessibleName="Главное окно: Переслать";
+            readReply.AccessibleName="Окно письма: Ответить";readAll.AccessibleName="Окно письма: Ответить всем";readForward.AccessibleName="Окно письма: Переслать";
             Text="Настройки Office Tools";ownedIcon=Brand.WindowIcon();Icon=ownedIcon;
             Font=new Font("Segoe UI",10f);Size=new Size(720,500);MinimumSize=new Size(570,410);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;
@@ -92,6 +104,17 @@ namespace OfficeTools
             AddPage("Общее",Heading("Office Tools Add-in"),Note("Настройки общие для Word и Outlook. Изменения состава вкладки применяются после перезапуска соответствующего приложения."),
                 Note("Установка, обновление и удаление расширений выполняются отдельно через Office Launcher."));
             AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda);
+            var nativeColumns=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0,0,0,8)};
+            nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            nativeColumns.Controls.Add(Heading("Главное окно"),0,0);
+            nativeColumns.Controls.Add(Heading("Окно письма"),1,0);
+            nativeColumns.Controls.Add(mainReply,0,1);nativeColumns.Controls.Add(readReply,1,1);
+            nativeColumns.Controls.Add(mainAll,0,2);nativeColumns.Controls.Add(readAll,1,2);
+            nativeColumns.Controls.Add(mainForward,0,3);nativeColumns.Controls.Add(readForward,1,3);
+            AddPage("Лента Outlook",nativeColumns,
+                Note(invalidRibbon?"Настройки ленты повреждены. Показаны штатные команды; сохранение восстановит настройки.":
+                    "Изменения вступят в силу после перезапуска Outlook. Остальные команды Outlook сохранены."));
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
                 Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
@@ -106,7 +129,7 @@ namespace OfficeTools
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
             AcceptButton=save;CancelButton=cancel;cancel.Click+=(s,e)=>Close();
             save.Click+=(s,e)=>{
-                try{AddinSettings.Save(file,original,Draft());DialogResult=DialogResult.OK;Close();}
+                try{AddinSettings.SaveWithNativeRibbon(file,original,ribbonFile,originalRibbon,Draft());DialogResult=DialogResult.OK;Close();}
                 catch(Exception ex){MessageBox.Show(this,ex.Message,"Настройки Office Tools",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             };
             InitializeNikaSChrome();ApplyTheme();
@@ -131,7 +154,9 @@ namespace OfficeTools
         }
         AddinSettings Draft(){return new AddinSettings{Outlook1C=outlook1c.Checked,OutlookFiles=outlookFiles.Checked,
             Word1C=word1c.Checked,WordFiles=wordFiles.Checked,Tree=tree.Checked,Agenda=agenda.Checked,
-            Theme=theme.SelectedIndex==2?"dark":theme.SelectedIndex==1?"light":"system"};}
+            Theme=theme.SelectedIndex==2?"dark":theme.SelectedIndex==1?"light":"system",
+            NativeRibbon=new NativeRibbonPreferences{ExplorerReply=mainReply.Checked,ExplorerReplyAll=mainAll.Checked,ExplorerForward=mainForward.Checked,
+                ReadReply=readReply.Checked,ReadReplyAll=readAll.Checked,ReadForward=readForward.Checked}};}
         bool IsDark()
         {
             if(theme.SelectedIndex==2)return true;
@@ -172,15 +197,21 @@ namespace OfficeTools
         }
         internal void VerifyUi(string output)
         {
-            if(pages.TabCount!=5||!outlook1c.Checked||!word1c.Checked||!tree.Checked)throw new Exception("Default controls");
-            pages.SelectedIndex=1;outlook1c.Checked=false;pages.SelectedIndex=2;wordFiles.Checked=false;
-            pages.SelectedIndex=3;tree.Checked=false;pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
-            if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
+            if(pages.TabCount!=6||!outlook1c.Checked||!word1c.Checked||!tree.Checked||!Draft().NativeRibbon.IsDefault)throw new Exception("Default controls");
+            pages.SelectedIndex=1;outlook1c.Checked=false;
+            pages.SelectedIndex=2;mainReply.Checked=false;readForward.Checked=false;
+            pages.SelectedIndex=3;wordFiles.Checked=false;
+            pages.SelectedIndex=4;tree.Checked=false;pages.SelectedIndex=5;theme.SelectedIndex=2;Application.DoEvents();
+            if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark"||Draft().NativeRibbon.ExplorerReply||
+                Draft().NativeRibbon.ReadForward||!Draft().NativeRibbon.ExplorerReplyAll||!Draft().NativeRibbon.ReadReply)throw new Exception("Draft lost on navigation");
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
-            if(status.Text!="Версия 1.1.0")throw new Exception("Settings footer must report the current candidate version");
-            pages.SelectedIndex=1;Application.DoEvents();
+            if(status.Text!="Версия "+SettingsLayout.Version)throw new Exception("Settings footer must report the current candidate version");
+            pages.SelectedIndex=2;Application.DoEvents();
+            foreach(var check in new[]{mainReply,mainAll,mainForward,readReply,readAll,readForward})
+                if(!check.Visible||check.Right>check.Parent.ClientSize.Width||check.Bottom>check.Parent.ClientSize.Height)
+                    throw new Exception("Native ribbon checkbox clipped: "+check.AccessibleName);
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");
             using(var bitmap=new Bitmap(Width,Height)){

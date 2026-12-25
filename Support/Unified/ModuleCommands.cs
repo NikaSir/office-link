@@ -130,13 +130,18 @@ namespace OfficeTools.Unified
         }
 
 #if OFFICE_TOOLS_SETTINGS
+        internal static void VerifySettingsAt(string directory)
+        {
+            using(var exe=OpenVerified(Path.Combine(directory,SettingsLayout.Executable),SettingsCandidatePin.Executable))
+            using(var config=OpenVerified(Path.Combine(directory,SettingsLayout.Configuration),SettingsCandidatePin.Configuration)) { }
+        }
         internal static void OpenSettings()
         {
             string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (String.IsNullOrEmpty(documents)) throw new InputError("Системная папка «Документы» недоступна.");
-            Start(Path.Combine(documents,"Office Tools","Extensions","Settings",SettingsCandidatePin.Executable+"-"+SettingsCandidatePin.Configuration),"OfficeToolsAddinSettings.exe","",new[]{
-                new[]{"OfficeToolsAddinSettings.exe",SettingsCandidatePin.Executable},
-                new[]{"OfficeToolsAddinSettings.exe.config",SettingsCandidatePin.Configuration}
+            Start(SettingsLayout.DirectoryFor(documents),SettingsLayout.Executable,"",new[]{
+                new[]{SettingsLayout.Executable,SettingsCandidatePin.Executable},
+                new[]{SettingsLayout.Configuration,SettingsCandidatePin.Configuration}
             });
         }
 #endif
