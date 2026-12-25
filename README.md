@@ -1,3 +1,5 @@
+> **Office Tools Add-in 1.1.0 для Windows x64** — штатная единая надстройка Office Tools для классического Outlook и настольного Word; ссылки 1С и дерево переписки. [Стабильный выпуск](https://github.com/NikaSir/office-link/releases/tag/office-tools-addin-v1.1.0). Установка через Launcher → Расширения либо вложенный установщик при закрытых приложениях. Прежние Office Link и Word для macOS остаются отдельными поставками.
+
 # Office Link — кнопка 1С для Word и Outlook
 
 Кнопка «Вставить ссылку 1С» вставляет в документ Word или письмо Outlook внешнюю ссылку `e1c://`, скопированную из 1С. Комплект поддерживает настольный Word для Windows x64 и macOS, а также классический Outlook для Windows x64.

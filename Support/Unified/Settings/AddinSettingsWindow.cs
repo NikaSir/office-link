@@ -12,8 +12,8 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.7")]
-[assembly: AssemblyInformationalVersion("1.1.0-beta007")]
+[assembly: AssemblyFileVersion("1.1.0.8")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 namespace OfficeTools
 {
@@ -74,7 +74,7 @@ namespace OfficeTools
         readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.1.0-beta007",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия 1.1.0",Name="Version"};
         readonly Icon ownedIcon;
 
         internal SettingsWindow(string path,bool remember)
@@ -179,7 +179,7 @@ namespace OfficeTools
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
-            if(status.Text!="Версия 1.1.0-beta007")throw new Exception("Settings footer must report the current candidate version");
+            if(status.Text!="Версия 1.1.0")throw new Exception("Settings footer must report the current candidate version");
             pages.SelectedIndex=1;Application.DoEvents();
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");
