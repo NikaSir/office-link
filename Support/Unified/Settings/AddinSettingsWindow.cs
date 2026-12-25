@@ -117,7 +117,10 @@ namespace OfficeTools
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
                 Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
+            var settingsTabFont=new Font("Segoe UI",12f);
+            pages.Font=settingsTabFont;
             tabs=new NikaSSettingsTabStrip(pages);
+            tabs.Disposed+=(s,e)=>settingsTabFont.Dispose();
             var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=2,Padding=new Padding(15,8,15,8)};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -127,8 +130,11 @@ namespace OfficeTools
             status.Anchor=AnchorStyles.Left;status.Padding=new Padding(3,0,3,3);
             footer.Controls.Add(status,0,0);footer.SetColumnSpan(status,2);
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right};
-            var reset=new NikaSSettingsButton{Text="Сбросить",Name="ResetSettings",AutoSize=true,MinimumSize=new Size(96,36)};
+            var reset=new NikaSSettingsButton{Text="Сбросить…",Name="ResetSettings",AutoSize=true,MinimumSize=new Size(96,36)};
             reset.Click+=(s,e)=>{
+                if (MessageBox.Show(this, "Восстановить настройки надстройки по умолчанию? Изменения вступят в силу после сохранения.",
+                    "Сброс настроек", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
                 outlook1c.Checked=outlookFiles.Checked=agenda.Checked=tree.Checked=word1c.Checked=wordFiles.Checked=true;
                 mainReply.Checked=mainAll.Checked=mainForward.Checked=readReply.Checked=readAll.Checked=readForward.Checked=true;
                 theme.SelectedIndex=0;

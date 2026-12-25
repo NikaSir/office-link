@@ -1,4 +1,4 @@
-## Office Tools Add-in 1.1.1-beta006
+## Office Tools Add-in 1.1.1-beta007
 
 - Кнопка «Переслать» открывает черновик для одного письма в Outlook.
 
