@@ -13,7 +13,7 @@ if [ -n "${NIKAS_MONO:-}" ]; then
     compiler=("$NIKAS_MONO" "${NIKAS_MCS:?Укажите путь к mcs.exe.}")
 fi
 windres="${NIKAS_WINDRES:-x86_64-w64-mingw32-windres}"
-compile_flags=(-nologo -langversion:4 -optimize+ -platform:x64)
+compile_flags=(-sdk:4.5 -nologo -langversion:4 -optimize+ -platform:x64)
 addin_flags=(-target:library -reference:System.Windows.Forms.dll -reference:Microsoft.CSharp.dll)
 common="$support/Common/LinkParser.cs"
 word="$support/Word/Source"

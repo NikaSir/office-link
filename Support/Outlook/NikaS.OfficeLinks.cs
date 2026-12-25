@@ -7,11 +7,22 @@ using System.Windows.Forms;
 using NikaS.OfficeLinkText;
 using Microsoft.CSharp.RuntimeBinder;
 
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyTitle("Office Tools Add-in for Outlook")]
+[assembly: AssemblyProduct("Office Tools Add-in")]
+#else
 [assembly: AssemblyTitle("Office Link for Outlook")]
 [assembly: AssemblyProduct("Office Link")]
+#endif
 [assembly: AssemblyCompany("Office Tools")]
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.3")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta003")]
+#else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
+#endif
 [assembly: ComVisible(false)]
 
 namespace NikaS.OfficeLinks
@@ -43,29 +54,81 @@ namespace NikaS.OfficeLinks
         string GetCustomUI([MarshalAs(UnmanagedType.BStr)] string ribbonId);
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("9C895800-E829-4298-9D87-34B82D2FBDA8"),
+     InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#else
     [ComVisible(true), Guid("1329A264-46DF-433E-A371-162330905E4B"),
      InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#endif
     public interface INikaSRibbonCallbacks
     {
         [DispId(1)] void Paste1CLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_ADDIN
+        [DispId(7)] [return: MarshalAs(UnmanagedType.IDispatch)] object LoadImage([MarshalAs(UnmanagedType.BStr)] string imageId);
+        [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_SETTINGS
+        [DispId(6)] void OpenSettings([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
+        [DispId(4)] void ShowConversation([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(5)] void OpenAgenda([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("6C1AE129-55C6-46DA-95D2-41DC4AED5360"),
+     ProgId("OfficeTools.Addin.Outlook"), ClassInterface(ClassInterfaceType.None),
+     ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#else
     [ComVisible(true), Guid("72C76ACA-46D4-48D3-B894-896BA7C21B77"),
      ProgId("NikaS.OfficeLinks"), ClassInterface(ClassInterfaceType.None),
      ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#endif
     public sealed class Connect : INikaSRibbonCallbacks, IDTExtensibility2, IRibbonExtensibility
+#if OFFICE_TOOLS_ADDIN
+        , OfficeTools.Unified.Tree.ICustomTaskPaneConsumer
+#endif
     {
+#if OFFICE_TOOLS_ADDIN
+        private readonly OfficeTools.Unified.Tree.PaneHost panes = new OfficeTools.Unified.Tree.PaneHost();
+        public void CTPFactoryAvailable(OfficeTools.Unified.Tree.ICTPFactory factory) { panes.CTPFactoryAvailable(factory); }
+#endif
+        #if OFFICE_TOOLS_ADDIN
+        public object LoadImage(string imageId) { return OfficeTools.Unified.RibbonIcons.Load(imageId); }
+        #endif
         private object host;
         private bool working;
 
-        public void OnConnection(object application, int mode, object addIn, ref Array custom) { host = application; }
-        public void OnDisconnection(int mode, ref Array custom) { host = null; }
+        public void OnConnection(object application, int mode, object addIn, ref Array custom) {
+            host = application;
+#if OFFICE_TOOLS_ADDIN
+            panes.OnConnection(application, mode, addIn, ref custom);
+#endif
+        }
+        public void OnDisconnection(int mode, ref Array custom) {
+#if OFFICE_TOOLS_ADDIN
+            try { panes.OnDisconnection(mode, ref custom); } finally { host = null; }
+#else
+            host = null;
+#endif
+        }
         public void OnAddInsUpdate(ref Array custom) { }
         public void OnStartupComplete(ref Array custom) { }
-        public void OnBeginShutdown(ref Array custom) { host = null; }
+        public void OnBeginShutdown(ref Array custom) {
+#if OFFICE_TOOLS_ADDIN
+            try { panes.OnBeginShutdown(ref custom); } finally { host = null; }
+#else
+            host = null;
+#endif
+        }
 
         public string GetCustomUI(string ribbonId)
         {
+#if OFFICE_TOOLS_ADDIN
+            if (ribbonId != "Microsoft.Outlook.Mail.Compose" && ribbonId != "Microsoft.Outlook.Explorer" && ribbonId != "Microsoft.Outlook.Mail.Read") return null;
+            return OfficeTools.Unified.FileLinks.Ribbon(ribbonId);
+#else
             string tab;
             switch (ribbonId)
             {
@@ -84,9 +147,99 @@ namespace NikaS.OfficeLinks
                 "screentip=\"Вставить ссылку 1С\" supertip=\"Скопируйте ссылку в 1С, поставьте курсор в текст письма и нажмите эту кнопку.\" " +
                 "imageMso=\"HyperlinkInsert\" onAction=\"Paste1CLink\"/>" +
                 "</group></tab></tabs></ribbon></customUI>";
+#endif
         }
 
-        public void Paste1CLink(object control)
+        public void Paste1CLink(object control) { InsertLink(control, 0); }
+#if OFFICE_TOOLS_ADDIN
+        public void PasteFileLink(object control) { InsertLink(control, 1); }
+        public void PasteFolderLink(object control) { InsertLink(control, 2); }
+#if OFFICE_TOOLS_SETTINGS
+        public void OpenSettings(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null) throw new InputError("Откройте активное окно Office.");
+                if (!Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Откройте активное окно Office.");
+                OfficeTools.Unified.ModuleCommands.OpenSettings();
+            }
+            catch (Exception) { MessageBox.Show("Не удалось открыть настройки. Проверьте согласованный комплект Office Tools.", "Office Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { working = false; }
+        }
+#endif
+
+        public void OpenAgenda(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null || !Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Откройте активное окно Outlook.");
+                OfficeTools.Unified.AddinSettings.Require("agenda");
+                OfficeTools.Unified.ModuleCommands.OpenAgenda();
+            }
+            catch (InputError ex) { NotifyModule("Календарь", ex.Message); }
+            catch (Exception) { NotifyModule("Календарь", "Не удалось открыть Agenda. Проверьте согласованный комплект Office Tools и Runtime."); }
+            finally { working = false; }
+        }
+
+        public void ShowConversation(object control)
+        {
+            if (working) return;
+            working = true;
+            object window = null, selection = null, item = null, folder = null;
+            try
+            {
+                OfficeTools.Unified.AddinSettings.Require("tree");
+                if (!OfficeTools.Unified.ModuleCommands.TreeEnabled())
+                    throw new InputError("Не удалось подтвердить регистрацию дерева. Проверьте Office Tools Add-in и отсутствие отдельной регистрации дерева в разделе «Расширения» Launcher.");
+                if (host == null || control == null)
+                    throw new InputError("Выберите письмо или встречу в Outlook.");
+                window = ((dynamic)control).Context;
+                if (!Same(window, (object)((dynamic)host).ActiveWindow()))
+                    throw new InputError("Выберите письмо в активном окне Outlook.");
+                int kind = (int)((dynamic)window).Class;
+                if (kind == 34)
+                {
+                    OfficeTools.Unified.AddinSettings.Require("tree");
+                    panes.ShowConversation(control);
+                    return;
+                }
+                else if (kind == 35) item = ((dynamic)window).CurrentItem;
+                if (item == null || !OfficeTools.Unified.ModuleCommands.IsConversationItem(
+                    (int)((dynamic)item).Class, (string)((dynamic)item).MessageClass))
+                    throw new InputError("Выберите сохранённое письмо или встречу Outlook.");
+                string entry = ((dynamic)item).EntryID;
+                folder = ((dynamic)item).Parent;
+                string store = folder == null ? null : ((dynamic)folder).StoreID;
+                OfficeTools.Unified.AddinSettings.Require("tree");
+                OfficeTools.Unified.ModuleCommands.OpenTree(entry, store);
+            }
+            catch (InputError ex) { NotifyModule("Дерево переписки", ex.Message); }
+            catch (Exception) { NotifyModule("Дерево переписки", "Не удалось открыть переписку. Проверьте согласованный комплект Mail Ticker и выбранное письмо."); }
+            finally
+            {
+                try { ReleaseModuleObject(folder); ReleaseModuleObject(item); ReleaseModuleObject(selection); ReleaseModuleObject(window); }
+                finally { working = false; }
+            }
+        }
+
+        private static void ReleaseModuleObject(object value)
+        {
+            if (value != null && Marshal.IsComObject(value))
+                try { Marshal.ReleaseComObject(value); } catch (InvalidComObjectException) { }
+        }
+
+        private static void NotifyModule(string caption, string message)
+        {
+            MessageBox.Show(message, "Office Tools — " + caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+#endif
+        private void InsertLink(object control, int kind)
         {
             if (working) return;
             working = true;
@@ -99,10 +252,23 @@ namespace NikaS.OfficeLinks
                 object window = button.Context;
                 if (window == null) throw new InputError("Откройте черновик и нажмите кнопку на вкладке «Сообщение».");
                 Target first = Locate(window, ref stage);
+                Link link;
+#if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.AddinSettings.Require(kind == 0 ? "outlook1c" : "outlookFiles");
+                if (kind != 0)
+                {
+                    stage = "Выбор файла или папки";
+                    link = OfficeTools.Unified.FileLinks.Choose(kind == 2, null);
+                    if (link == null) return;
+                }
+                else
+#endif
+                {
                 stage = "Чтение буфера обмена";
                 IDataObject data = Clipboard.GetDataObject();
                 string text = data == null ? null : data.GetData(DataFormats.UnicodeText, false) as string;
-                Link link = LinkParser.Parse(text);
+                link = LinkParser.Parse(text);
+                }
 
                 // The OLE clipboard can pump messages. Recheck the same window, draft and cursor.
                 Target target = Locate(window, ref stage);
@@ -115,9 +281,13 @@ namespace NikaS.OfficeLinks
                 dynamic added = document.Hyperlinks.Add(target.Anchor, link.Address, "", "", link.Caption, Type.Missing);
                 inserted = true;
                 stage = "Установка курсора после ссылки";
+#if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.FileLinks.CompleteInsertion(added);
+#else
                 dynamic after = added.Range.Duplicate;
                 after.Collapse(0); // wdCollapseEnd
                 after.Select();
+#endif
             }
             catch (InputError ex) { Notify(ex.Message); }
             catch (Exception ex)
@@ -275,6 +445,13 @@ namespace NikaS.OfficeLinks
     [ComVisible(false)]
     public static class Checks
     {
-        public static void Run() { LinkParser.Check(); }
+        public static void Run() {
+            LinkParser.Check();
+#if OFFICE_TOOLS_ADDIN
+            OfficeTools.Unified.FileLinks.Check();
+            OfficeTools.Unified.ModuleCommands.Check();
+            OfficeTools.Unified.Tree.PaneWorkerClient.Check();
+#endif
+        }
     }
 }

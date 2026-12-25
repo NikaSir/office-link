@@ -26,14 +26,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binutils-mingw-w64-x86-64 cpp libmono-system-windows-forms4.0-cil mono-mcs
+            binutils-mingw-w64-x86-64 cpp libmono-system-windows-forms4.0-cil mono-devel
 
       - name: Build the Word and Outlook Windows x64 installers
         run: |
+          test -s /usr/lib/mono/4.5-api/mscorlib.dll
           output="$RUNNER_TEMP/office-windows-x64"
           ./Support/Build-Windows.sh "$output"
           test -s "$output/OfficeLink_Word_Setup.exe"
           test -s "$output/OfficeLink_Outlook_Setup.exe"
+
+      - name: Compile isolated Word candidate against 4.5 API (Outlook UI targets 4.8 on Windows)
+        run: |
+          for host in Word; do
+            if [ "$host" = Word ]; then source=Support/Word/Source/NikaS.WordLinks.cs; else source=Support/Outlook/NikaS.OfficeLinks.cs; fi
+            tree=(); if [ "$host" = Outlook ]; then tree=(Support/Unified/Tree/*.cs); fi
+            mcs -sdk:4.5 -langversion:5 -platform:x64 -target:library -define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_MONO_CHECK -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:Microsoft.CSharp.dll -out:"$RUNNER_TEMP/OfficeTools.Addin.$host.dll" "$source" Support/Common/LinkParser.cs Support/Unified/FileLinks.cs Support/Unified/ModuleCommands.cs Support/Unified/AddinSettings.cs Support/Unified/RibbonIcons.cs "${tree[@]}"
+          done
 
       - name: Package the verified installation kit
         run: |
@@ -53,3 +62,126 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
+
+  framework:
+    needs: packages
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: OfficeLink_1.4.3_win-x64-macos_Setup.zip
+          path: candidate
+      - name: Check packaged add-ins on Windows .NET Framework
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem candidate -Filter '*.zip' -Recurse | Select-Object -First 1
+          $packageRoot = 'candidate'
+          if ($zip) { Expand-Archive $zip.FullName candidate/unpacked; $packageRoot = 'candidate/unpacked' }
+          if (!(Test-Path "$packageRoot/Support/Word/OfficeLink_Word_Setup.exe")) { throw 'Package contents missing' }
+          foreach ($case in @(@('Word','NikaS.WordLinks'),@('Outlook','NikaS.OfficeLinks'))) {
+            $setup = (Resolve-Path "$packageRoot/Support/$($case[0])/OfficeLink_$($case[0])_Setup.exe").Path
+            $asm = [Reflection.Assembly]::LoadFile($setup)
+            $stream = $asm.GetManifestResourceStream($case[1]+'.dll')
+            if (!$stream) { throw 'Embedded DLL missing' }
+            $memory = New-Object IO.MemoryStream
+            try { $stream.CopyTo($memory); $dll = [Reflection.Assembly]::Load($memory.ToArray()) }
+            finally { $stream.Dispose(); $memory.Dispose() }
+            $dll.GetType($case[1]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
+            Write-Host "Packaged parser passed on .NET Framework: $($case[0])"
+          }
+
+  unified-candidate:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Compile and test unified add-in without registration
+        shell: powershell
+        run: ./Support/Unified/Check-Windows.ps1
+
+      - name: Build and verify transactional setup
+        shell: powershell
+        run: ./Support/Unified/Build-Installer.ps1
+
+      - name: Upload verified setup package
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: ${{ runner.temp }}/OfficeToolsAddin_1.1.0_win-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save settings visual check
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: |
+            ${{ runner.temp }}/office-tools-addin-candidate/Settings-Outlook.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Settings-Outlook.png.txt
+            ${{ runner.temp }}/office-tools-addin-candidate/Settings-Header.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Icon-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Registry-*.png.txt
+            ${{ runner.temp }}/office-tools-addin-candidate/Tree-Glyph-*.png
+            ${{ runner.temp }}/office-tools-addin-candidate/Tree-Toolbar-*.png
+          if-no-files-found: error
+          retention-days: 7
+
+  # Authorized, one-shot stable publication: never runs for PRs or arbitrary pushes.
+  publish-stable:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private && startsWith(github.event.head_commit.message, 'Release Office Tools Add-in 1.1.0') }}
+    needs: [packages, framework, unified-candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Archive exact source revision for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/stable-release"
+          git archive --format=zip --prefix='office-link/' -o "$RUNNER_TEMP/stable-release/OfficeToolsAddin_1.1.0_source.zip" "$GITHUB_SHA"
+          unzip -tq "$RUNNER_TEMP/stable-release/OfficeToolsAddin_1.1.0_source.zip"
+      - name: Upload exact source archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/stable-release/OfficeToolsAddin_1.1.0_source.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish verified stable assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stable-release"
+          # Read only artifacts of this successful workflow run, check trusted digest.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/release-artifacts.json"
+          fetch_artifact() {
+            local name="$1" file="$2" id digest actual
+            id="$(jq -er --arg n "$name" '[.artifacts[] | select(.name==$n and .expired==false)] | if length==1 then .[0].id else error("missing or ambiguous CI artifact") end' "$RUNNER_TEMP/release-artifacts.json")"
+            digest="$(jq -er --arg n "$name" '.artifacts[] | select(.name==$n and .expired==false) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release-artifacts.json")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            test "$actual" = "$digest"
+            unzip -tq "$file"
+          }
+          fetch_artifact 'OfficeToolsAddin_1.1.0_win-x64.zip' 'OfficeToolsAddin_1.1.0_win-x64.zip'
+          sha256sum ./*.zip | sed 's#  ./#  #' > SHA256SUMS.txt
+          if gh release view 'office-tools-addin-v1.1.0' --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace published assets."
+            exit 1
+          fi
+          gh release create 'office-tools-addin-v1.1.0' ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Office Tools Add-in 1.1.0' --notes 'Stable unified Office Tools Add-in for classic Outlook and desktop Word Windows x64, accepted in beta040. Exact source and SHA-256 checksums. Legacy Office Link releases remain unchanged. CI: https://github.com/NikaSir/office-link/actions/runs/'"$GITHUB_RUN_ID" --latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/office-tools-addin-v1.1.0" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view 'office-tools-addin-v1.1.0' --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease

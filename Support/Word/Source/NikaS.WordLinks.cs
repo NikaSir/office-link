@@ -6,11 +6,22 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using NikaS.OfficeLinkText;
 
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyTitle("Office Tools Add-in for Word")]
+[assembly: AssemblyProduct("Office Tools Add-in")]
+#else
 [assembly: AssemblyTitle("Office Link for Word")]
 [assembly: AssemblyProduct("Office Link")]
+#endif
 [assembly: AssemblyCompany("Office Tools")]
+#if OFFICE_TOOLS_ADDIN
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.3")]
+[assembly: AssemblyInformationalVersion("1.1.0-beta003")]
+#else
 [assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyFileVersion("1.0.2.0")]
+#endif
 [assembly: ComVisible(false)]
 
 namespace NikaS.WordLinks
@@ -42,18 +53,40 @@ namespace NikaS.WordLinks
         string GetCustomUI([MarshalAs(UnmanagedType.BStr)] string ribbonId);
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("C3F7A69E-62BC-4CED-8476-20E5935B8C42"),
+     InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#else
     [ComVisible(true), Guid("EDF655AE-F1B4-4A47-A7E6-F0AB1735E771"),
      InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+#endif
     public interface INikaSRibbonCallbacks
     {
         [DispId(1)] void Paste1CLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_ADDIN
+        [DispId(7)] [return: MarshalAs(UnmanagedType.IDispatch)] object LoadImage([MarshalAs(UnmanagedType.BStr)] string imageId);
+        [DispId(2)] void PasteFileLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(3)] void PasteFolderLink([MarshalAs(UnmanagedType.IDispatch)] object control);
+#if OFFICE_TOOLS_SETTINGS
+        [DispId(6)] void OpenSettings([MarshalAs(UnmanagedType.IDispatch)] object control);
+#endif
+#endif
     }
 
+#if OFFICE_TOOLS_ADDIN
+    [ComVisible(true), Guid("9432D97B-45C0-49CA-8772-5B5E4F6F8137"),
+     ProgId("OfficeTools.Addin.Word"), ClassInterface(ClassInterfaceType.None),
+     ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#else
     [ComVisible(true), Guid("813F6C4B-5B01-4393-A103-6DDA480A945C"),
      ProgId("NikaS.WordLinks"), ClassInterface(ClassInterfaceType.None),
      ComDefaultInterface(typeof(INikaSRibbonCallbacks))]
+#endif
     public sealed class Connect : INikaSRibbonCallbacks, IDTExtensibility2, IRibbonExtensibility
     {
+        #if OFFICE_TOOLS_ADDIN
+        public object LoadImage(string imageId) { return OfficeTools.Unified.RibbonIcons.Load(imageId); }
+        #endif
         private object host;
         private bool working;
 
@@ -65,6 +98,10 @@ namespace NikaS.WordLinks
 
         public string GetCustomUI(string ribbonId)
         {
+#if OFFICE_TOOLS_ADDIN
+            if (ribbonId != "Microsoft.Word.Document") return null;
+            return OfficeTools.Unified.FileLinks.Ribbon(ribbonId);
+#else
             if (!String.Equals(ribbonId, "Microsoft.Word.Document", StringComparison.OrdinalIgnoreCase))
                 return null;
             return "<customUI xmlns=\"http://schemas.microsoft.com/office/2009/07/customui\"><ribbon><tabs>" +
@@ -73,9 +110,31 @@ namespace NikaS.WordLinks
                 "screentip=\"Вставить ссылку 1С\" supertip=\"Скопируйте ссылку в 1С, поставьте курсор в текст документа и нажмите эту кнопку.\" " +
                 "imageMso=\"HyperlinkInsert\" onAction=\"Paste1CLink\"/>" +
                 "</group></tab></tabs></ribbon></customUI>";
+#endif
         }
 
-        public void Paste1CLink(object control)
+        public void Paste1CLink(object control) { InsertLink(control, 0); }
+#if OFFICE_TOOLS_ADDIN
+        public void PasteFileLink(object control) { InsertLink(control, 1); }
+        public void PasteFolderLink(object control) { InsertLink(control, 2); }
+#if OFFICE_TOOLS_SETTINGS
+        public void OpenSettings(object control)
+        {
+            if (working) return;
+            working = true;
+            try
+            {
+                if (host == null || control == null) throw new InputError("Откройте активное окно Office.");
+                if (!Same((object)((dynamic)control).Context, (object)((dynamic)host).ActiveWindow))
+                    throw new InputError("Откройте активное окно Office.");
+                OfficeTools.Unified.ModuleCommands.OpenSettings();
+            }
+            catch (Exception) { MessageBox.Show("Не удалось открыть настройки. Проверьте согласованный комплект Office Tools.", "Office Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { working = false; }
+        }
+#endif
+#endif
+        private void InsertLink(object control, int kind)
         {
             if (working) return;
             working = true;
@@ -90,10 +149,23 @@ namespace NikaS.WordLinks
                 if (window == null) throw new InputError("Щёлкните в документе Word и нажмите кнопку на вкладке «Главная».");
                 owner = WordWindowHandle.For(window);
                 Target first = Locate(window, ref stage);
+                Link link;
+#if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.AddinSettings.Require(kind == 0 ? "word1c" : "wordFiles");
+                if (kind != 0)
+                {
+                    stage = "Выбор файла или папки";
+                    link = OfficeTools.Unified.FileLinks.Choose(kind == 2, owner);
+                    if (link == null) return;
+                }
+                else
+#endif
+                {
                 stage = "Чтение буфера обмена";
                 IDataObject data = Clipboard.GetDataObject();
                 string text = data == null ? null : data.GetData(DataFormats.UnicodeText, false) as string;
-                Link link = LinkParser.Parse(text);
+                link = LinkParser.Parse(text);
+                }
 
                 // The OLE clipboard can pump messages. Recheck the same Word window, document, story and cursor.
                 Target target = Locate(window, ref stage);
@@ -106,9 +178,13 @@ namespace NikaS.WordLinks
                 dynamic added = document.Hyperlinks.Add(target.Anchor, link.Address, "", "", link.Caption, Type.Missing);
                 inserted = true;
                 stage = "Установка курсора после ссылки";
+#if OFFICE_TOOLS_ADDIN
+                OfficeTools.Unified.FileLinks.CompleteInsertion(added);
+#else
                 dynamic after = added.Range.Duplicate;
                 after.Collapse(0); // wdCollapseEnd
                 after.Select();
+#endif
             }
             catch (InputError ex) { Notify(owner, ex.Message); }
             catch (Exception ex)
@@ -239,6 +315,11 @@ namespace NikaS.WordLinks
     [ComVisible(false)]
     public static class Checks
     {
-        public static void Run() { LinkParser.Check(); }
+        public static void Run() {
+            LinkParser.Check();
+#if OFFICE_TOOLS_ADDIN
+            OfficeTools.Unified.FileLinks.Check();
+#endif
+        }
     }
 }
