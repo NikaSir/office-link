@@ -20,11 +20,11 @@ namespace OfficeTools.Unified
         internal const string UnifiedOwner = AddinSettings.UnifiedOwner;
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
-        internal const string TickerExe = "4ff7ad4572ddd0440954a512ac9b406d77be643017e21704acf27ec235c7cf61";
+        internal const string TickerExe = "13e564c6853f542ebddb7ad514e0d91ac28ad7dc9e28822694dc33f4dd4ea4f2";
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
-        internal const string TickerAddin = "418b342bcb4a6f81ceb5e32ee78f8b328012f9559ff40835df6d58b93e9f9a74";
-        internal const string TickerIntegrity = "8aa4bf300faf0debd16b461f08d267bae4709709b0fae14548b5c0f8d556b446";
-        internal const string AgendaExe = "590b2aadf3c1e4b3f65fe48b91b99f888e8b2892e3c71404123a8b3ef33c30ef";
+        internal const string TickerAddin = "411b5af8d77bddab217f01f8f4ddf4ee49b3b177725a5a5ede4d542ac74eb876";
+        internal const string TickerIntegrity = "5884ec1d14aaf678f6a41432a6fb9d522af295d8ee0287afe7db4f163b7a2c08";
+        internal const string AgendaExe = "e2d987d970ee3f03dd493c2f5d834611f361da35e1a91952fe2291c019f92d47";
 
         internal static bool TreeEnabled()
         {
