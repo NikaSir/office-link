@@ -29,7 +29,7 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
     $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
-    if($metadata.ProductVersion -ne '1.1.1-beta002' -or $metadata.FileVersion -ne '1.1.1.2'){throw 'Unified candidate version metadata mismatch'}
+    if($metadata.ProductVersion -ne '1.1.1-beta003' -or $metadata.FileVersion -ne '1.1.1.3'){throw 'Unified candidate version metadata mismatch'}
     $verifySettings=$asm.GetType('OfficeTools.Unified.ModuleCommands',$true).GetMethod('VerifySettingsAt',[Reflection.BindingFlags]'Static,NonPublic')
     $fixtureSettings=Join-Path $out "settings-verification-$hostName"
     New-Item $fixtureSettings -ItemType Directory -Force | Out-Null
