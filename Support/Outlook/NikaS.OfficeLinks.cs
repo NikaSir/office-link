@@ -41,7 +41,6 @@ namespace NikaS.OfficeLinks
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
         [DispId(4)] void OnStartupComplete(
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
-        [DispId(8)] void ForwardMessage([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(5)] void OnBeginShutdown(
             [In, MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_VARIANT)] ref Array custom);
     }
@@ -73,6 +72,7 @@ namespace NikaS.OfficeLinks
         [DispId(6)] void OpenSettings([MarshalAs(UnmanagedType.IDispatch)] object control);
 #endif
         [DispId(4)] void ShowConversation([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(8)] void ForwardMessage([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(5)] void OpenAgenda([MarshalAs(UnmanagedType.IDispatch)] object control);
 #endif
     }
