@@ -140,6 +140,9 @@ namespace OfficeTools
                 theme.SelectedIndex=0;
             };
             reset.Anchor=AnchorStyles.Left;footer.Controls.Add(reset,0,1);
+            var saveFont = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Point);
+            save.Font = saveFont;
+            save.Disposed += (s, e) => saveFont.Dispose();
             actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,1);
             footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(IsDark()?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
@@ -251,6 +254,7 @@ namespace OfficeTools
             }
             // DrawToBitmap of Form can show the stock frame on a headless runner; separately capture the actual heading control.
             using(var image=new Bitmap(header.Width,header.Height)){header.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));image.Save(Path.Combine(Path.GetDirectoryName(output),"Settings-Header.png"));}
+            if(save.Font.SizeInPoints != 11f || !save.Font.Bold) throw new Exception("Save must use the shared primary button font");
             if(save.Bottom>save.Parent.ClientSize.Height||!save.Visible||!cancel.Visible)throw new Exception("Footer clipped");
         }
         static bool Near(Color c, Color expected){return Math.Abs(c.R-expected.R)<=4&&Math.Abs(c.G-expected.G)<=4&&Math.Abs(c.B-expected.B)<=4;}
