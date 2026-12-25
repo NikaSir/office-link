@@ -6,8 +6,8 @@ namespace OfficeTools.Unified
     // The full payload digests remain compiled into consumers, never taken from this path.
     internal static class SettingsLayout
     {
-        internal const string Version = "1.1.1-beta001";
-        internal const string FileVersion = "1.1.1.1";
+        internal const string Version = "1.1.1-beta002";
+        internal const string FileVersion = "1.1.1.2";
         internal const string Executable = "OfficeToolsAddinSettings.exe";
         internal const string Configuration = Executable + ".config";
         internal const string Manifest = "SHA256SUMS.txt";

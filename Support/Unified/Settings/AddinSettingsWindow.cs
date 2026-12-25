@@ -101,9 +101,8 @@ namespace OfficeTools
             agenda.Checked=initial.Agenda;tree.Checked=initial.Tree;
             theme.Items.AddRange(new object[]{"Системная","Светлая","Тёмная"});
             theme.SelectedIndex=initial.Theme=="dark"?2:initial.Theme=="light"?1:0;
-            AddPage("Общее",Heading("Office Tools Add-in"),Note("Настройки общие для Word и Outlook. Изменения состава вкладки применяются после перезапуска соответствующего приложения."),
-                Note("Установка, обновление и удаление расширений выполняются отдельно через Office Launcher."));
-            AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda);
+            AddPage("Общие",Heading("Office Tools Add-in"),Note("Настройки общие для Word и Outlook. Изменения состава вкладки применяются после перезапуска соответствующего приложения."),
+                Note("Установка, обновление и удаление расширений выполняются отдельно через Office Launcher."),Heading("Внешний вид"),Note("Цветовой режим"),theme);
             var nativeColumns=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0,0,0,8)};
             nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
@@ -112,18 +111,24 @@ namespace OfficeTools
             nativeColumns.Controls.Add(mainReply,0,1);nativeColumns.Controls.Add(readReply,1,1);
             nativeColumns.Controls.Add(mainAll,0,2);nativeColumns.Controls.Add(readAll,1,2);
             nativeColumns.Controls.Add(mainForward,0,3);nativeColumns.Controls.Add(readForward,1,3);
-            AddPage("Лента Outlook",nativeColumns,
+            AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda,Heading("Штатные команды ленты"),nativeColumns,
                 Note(invalidRibbon?"Настройки ленты повреждены. Показаны штатные команды; сохранение восстановит настройки.":
                     "Изменения вступят в силу после перезапуска Outlook. Остальные команды Outlook сохранены."));
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
                 Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
-            AddPage("Оформление",Heading("Оформление NikaS"),Note("Цветовой режим"),theme);
             tabs=new NikaSSettingsTabStrip(pages);
             var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,Padding=new Padding(16,8,16,8)};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             status.Anchor=AnchorStyles.Left;footer.Controls.Add(status,0,0);
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right};
+            var reset=new NikaSSettingsButton{Text="Сбросить",Name="ResetSettings",AutoSize=true,MinimumSize=new Size(96,36)};
+            reset.Click+=(s,e)=>{
+                outlook1c.Checked=outlookFiles.Checked=agenda.Checked=tree.Checked=word1c.Checked=wordFiles.Checked=true;
+                mainReply.Checked=mainAll.Checked=mainForward.Checked=readReply.Checked=readAll.Checked=readForward.Checked=true;
+                theme.SelectedIndex=0;
+            };
+            actions.Controls.Add(reset);
             actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,0);
             footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(IsDark()?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
@@ -197,18 +202,18 @@ namespace OfficeTools
         }
         internal void VerifyUi(string output)
         {
-            if(pages.TabCount!=6||!outlook1c.Checked||!word1c.Checked||!tree.Checked||!Draft().NativeRibbon.IsDefault)throw new Exception("Default controls");
+            if(pages.TabCount!=4||!outlook1c.Checked||!word1c.Checked||!tree.Checked||!Draft().NativeRibbon.IsDefault)throw new Exception("Default controls");
             pages.SelectedIndex=1;outlook1c.Checked=false;
-            pages.SelectedIndex=2;mainReply.Checked=false;readForward.Checked=false;
-            pages.SelectedIndex=3;wordFiles.Checked=false;
-            pages.SelectedIndex=4;tree.Checked=false;pages.SelectedIndex=5;theme.SelectedIndex=2;Application.DoEvents();
+            pages.SelectedIndex=1;mainReply.Checked=false;readForward.Checked=false;
+            pages.SelectedIndex=2;wordFiles.Checked=false;
+            pages.SelectedIndex=3;tree.Checked=false;pages.SelectedIndex=0;theme.SelectedIndex=2;Application.DoEvents();
             if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark"||Draft().NativeRibbon.ExplorerReply||
                 Draft().NativeRibbon.ReadForward||!Draft().NativeRibbon.ExplorerReplyAll||!Draft().NativeRibbon.ReadReply)throw new Exception("Draft lost on navigation");
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
             if(status.Text!="Версия "+SettingsLayout.Version)throw new Exception("Settings footer must report the current candidate version");
-            pages.SelectedIndex=2;Application.DoEvents();
+            pages.SelectedIndex=1;pages.SelectedTab.ScrollControlIntoView(readForward);Application.DoEvents();
             foreach(var check in new[]{mainReply,mainAll,mainForward,readReply,readAll,readForward})
                 if(!check.Visible||check.Right>check.Parent.ClientSize.Width||check.Bottom>check.Parent.ClientSize.Height)
                     throw new Exception("Native ribbon checkbox clipped: "+check.AccessibleName);
