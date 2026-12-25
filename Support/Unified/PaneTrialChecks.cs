@@ -183,18 +183,18 @@ internal static class PaneTrialChecks {
             var type=asm.GetType("OfficeTools.Unified.Tree.PaneMessage",true);
             var dir=asm.GetType("OfficeTools.Unified.Tree.PaneDirection");var meeting=asm.GetType("OfficeTools.Unified.Tree.ConversationMeetingStatus");
             var nodes=Array.CreateInstance(type,2);
-            for(int i=0;i<2;i++)nodes.SetValue(New(type,i+1,i==0?(int?)null:1,"AA","CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),Enum.Parse(dir,"Incoming"),false,false,false,false,Enum.Parse(meeting,"None")),i);
+            for(int i=0;i<2;i++)nodes.SetValue(New(type,i+1,i==0?(int?)null:1,"AA","CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),Enum.Parse(dir,"Incoming"),false,false,false,false,Enum.Parse(meeting,"None"),false),i);
             var c=New(asm.GetType("OfficeTools.Unified.Tree.PaneConversation"),"",nodes,1,null,Enum.Parse(asm.GetType("OfficeTools.Unified.Tree.PaneReplyStatus"),"None"),false);
             typeof(OutlookPaneControl).GetMethod("SetConversation",Internal).Invoke(pane,new[]{c});Application.DoEvents();
             var root=tree.Nodes[0];
             var imageFor=typeof(OutlookPaneControl).GetMethod("ImageFor",BindingFlags.Static|BindingFlags.NonPublic);
             var incoming=Enum.Parse(dir,"Incoming");var outgoing=Enum.Parse(dir,"Outgoing");var none=Enum.Parse(meeting,"None");
-            Func<string,object,object> msg=(subject,direction)=>New(type,1,null,"AA","CC","Анна",subject,"Входящие",new DateTime(2026,12,23),direction,false,false,false,false,none);
+            Func<string,object,object> msg=(subject,direction)=>New(type,1,null,"AA","CC","Анна",subject,"Входящие",new DateTime(2026,12,23),direction,false,false,false,false,none,false);
             int i0=(int)imageFor.Invoke(null,new[]{msg("Письмо",incoming)});
             int i1=(int)imageFor.Invoke(null,new[]{msg("RE: Письмо",incoming)});
             int i2=(int)imageFor.Invoke(null,new[]{msg("FW: Письмо",incoming)});
             int i3=(int)imageFor.Invoke(null,new[]{msg("Письмо",outgoing)});
-            Require(i0==i1&&i0==i2&&i0!=i3&&tree.ImageList.Images.Count==7,"Subject prefixes must not override direction glyphs");
+            Require(i0==i1&&i0==i2&&i0!=i3&&tree.ImageList.Images.Count==9,"Subject prefixes must not override direction glyphs");
             Require(new[]{i0,i1,i2,i3}.All(i=>i>=0&&i<tree.ImageList.Images.Count),"Every glyph index is rendered");
             for(int i=0;i<tree.ImageList.Images.Count;i++){
                 using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
@@ -210,7 +210,7 @@ internal static class PaneTrialChecks {
             // Worker IDs deliberately change on the next read, while MAPI keys remain.
             var conversationType=asm.GetType("OfficeTools.Unified.Tree.PaneConversation");
             var replyNone=Enum.Parse(asm.GetType("OfficeTools.Unified.Tree.PaneReplyStatus"),"None");
-            Func<int,int?,string,object> mail=(id,parent,key)=>New(type,id,parent,key,"CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),incoming,false,false,false,false,none);
+            Func<int,int?,string,object> mail=(id,parent,key)=>New(type,id,parent,key,"CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),incoming,false,false,false,false,none,false);
             var fixture=Array.CreateInstance(type,4);
             fixture.SetValue(mail(1,null,"AA"),0);fixture.SetValue(mail(2,1,"AB"),1);
             fixture.SetValue(mail(3,null,"AC"),2);fixture.SetValue(mail(4,3,"AD"),3);

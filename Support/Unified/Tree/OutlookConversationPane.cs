@@ -23,7 +23,9 @@ namespace OfficeTools.Unified.Tree
         private const int Outgoing = 2;
         private const int ReadConfirmed = 3;
         private const int IconWidth = 28;
-        private const int MessageGlyphCount = 7; // base direction, read confirmation and meeting glyphs
+        private const int IncomingRead = 7;
+        private const int Delivered = 8;
+        private const int MessageGlyphCount = 9;
         private const int IconHeight = 18;
         private const int PaneInset = 6;
         private const int DockLeft = 0;
@@ -539,8 +541,8 @@ namespace OfficeTools.Unified.Tree
             int meetingImage = ConversationMeeting.ImageIndex(message.MeetingStatus);
             if (meetingImage != 0)
                 return meetingImage;
-            int direction=message.Direction==PaneDirection.Incoming?Incoming:
-                message.Direction==PaneDirection.Outgoing?(message.IsReadConfirmed?ReadConfirmed:Outgoing):NeutralEnvelope;
+            int direction=message.Direction==PaneDirection.Incoming?(message.IsUnread?Incoming:IncomingRead):
+                message.Direction==PaneDirection.Outgoing?(message.IsReadConfirmed?ReadConfirmed:message.IsDeliveryConfirmed?Delivered:Outgoing):NeutralEnvelope;
             return direction;
         }
 
@@ -556,13 +558,14 @@ namespace OfficeTools.Unified.Tree
             if (meeting.Length > 0)
                 parts.Add(meeting);
             if (message.Direction == PaneDirection.Incoming)
-                parts.Add("Входящее");
+                parts.Add(message.IsUnread ? "Входящее, не прочитано" : "Входящее, прочитано");
             else if (message.Direction == PaneDirection.Outgoing)
                 parts.Add(meeting.Length == 0 && message.IsReadConfirmed
-                    ? "Исходящее, прочтение подтверждено" : "Исходящее");
+                    ? "Исходящее, прочтение подтверждено" : message.IsDeliveryConfirmed
+                        ? "Исходящее, доставка подтверждена" : "Исходящее, нет подтверждения доставки");
             else if (meeting.Length == 0)
                 parts.Add("Направление письма не определено");
-            if (message.IsUnread)
+            if (message.IsUnread && message.Direction != PaneDirection.Incoming)
                 parts.Add("Непрочитанное");
             if (message.ParentInferred)
                 parts.Add("Вероятная связь с исходным письмом");
@@ -644,6 +647,8 @@ namespace OfficeTools.Unified.Tree
                     graphics.SmoothingMode = SmoothingMode.AntiAlias;
                     graphics.ScaleTransform(size.Width / (float)IconWidth, size.Height / (float)IconHeight);
                     for(int i=0;i<4;i++)DrawMessageGlyph(graphics,i,i,tree.ForeColor,incoming,outgoing,confirmed);
+                    DrawMessageGlyph(graphics, IncomingRead, IncomingRead, tree.ForeColor, incoming, outgoing, confirmed);
+                    DrawMessageGlyph(graphics, Delivered, Delivered, tree.ForeColor, incoming, outgoing, confirmed);
                     ConversationMeeting.DrawGlyphs(graphics, tree.ForeColor, confirmed, declined);
                     // Force creation of the native list so it copies pixels before the bitmap is disposed.
                     if (next.Handle != IntPtr.Zero)
@@ -665,22 +670,25 @@ namespace OfficeTools.Unified.Tree
         {
             var state=g.Save();
             g.TranslateTransform(index*IconWidth,0);
-            using(var pen=GlyphPen(direction==Incoming?incoming:direction>=Outgoing?outgoing:ink))
+            using(var pen=GlyphPen(direction==IncomingRead?confirmed:direction==Incoming?incoming:direction>=Outgoing?outgoing:ink))
             {
-                if(direction>=Outgoing){
+                if(direction>=Outgoing && direction!=IncomingRead){
                     // Outgoing: contour paper plane.
                     g.DrawLines(pen,new[]{new PointF(2,7),new PointF(16,2),new PointF(11,16),new PointF(8,10),new PointF(2,7)});
                     g.DrawLine(pen,8,10,16,2);
                 }else{
                     // Incoming: contour envelope; unknown remains neutral gray.
-                    g.DrawRectangle(pen,2,4,14,10);
-                    g.DrawLines(pen,new[]{new PointF(2,5),new PointF(9,10),new PointF(16,5)});
+                    g.DrawRectangle(pen,2,7,14,9);
+                    g.DrawLines(pen, direction==IncomingRead
+                        ? new[]{new PointF(2,7),new PointF(9,2),new PointF(16,7)}
+                        : new[]{new PointF(2,7),new PointF(9,12),new PointF(16,7)});
                 }
-                if(direction==ReadConfirmed){
+                if(direction==ReadConfirmed || direction==Delivered){
                     pen.Color=confirmed;
                     float x=18;
                     float y=9;
                     g.DrawLines(pen,new[]{new PointF(x,y),new PointF(x+2,y+2),new PointF(x+5,y-3)});
+                    if (direction==ReadConfirmed) g.DrawLines(pen,new[]{new PointF(x+4,y),new PointF(x+6,y+2),new PointF(x+9,y-3)});
                 }
             }
             g.Restore(state);
