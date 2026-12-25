@@ -118,9 +118,14 @@ namespace OfficeTools
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
                 Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
             tabs=new NikaSSettingsTabStrip(pages);
-            var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,Padding=new Padding(16,8,16,8)};
+            var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=2,Padding=new Padding(15,8,15,8)};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            status.Anchor=AnchorStyles.Left;footer.Controls.Add(status,0,0);
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var versionFont=new Font("Segoe UI",9f);
+            status.Font=versionFont;status.Disposed+=(s,e)=>versionFont.Dispose();
+            status.Anchor=AnchorStyles.Left;status.Padding=new Padding(3,0,3,3);
+            footer.Controls.Add(status,0,0);footer.SetColumnSpan(status,2);
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right};
             var reset=new NikaSSettingsButton{Text="Сбросить",Name="ResetSettings",AutoSize=true,MinimumSize=new Size(96,36)};
             reset.Click+=(s,e)=>{
@@ -128,8 +133,8 @@ namespace OfficeTools
                 mainReply.Checked=mainAll.Checked=mainForward.Checked=readReply.Checked=readAll.Checked=readForward.Checked=true;
                 theme.SelectedIndex=0;
             };
-            actions.Controls.Add(reset);
-            actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,0);
+            reset.Anchor=AnchorStyles.Left;footer.Controls.Add(reset,0,1);
+            actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,1);
             footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(IsDark()?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
             AcceptButton=save;CancelButton=cancel;cancel.Click+=(s,e)=>Close();
@@ -212,6 +217,9 @@ namespace OfficeTools
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
+            var resetButton=Controls.Find("ResetSettings",true)[0];
+            if(status.Parent!=resetButton.Parent || status.Top<=0 || status.Bottom>resetButton.Top || status.PreferredSize.Width>status.Width)
+                throw new Exception("Version must fit below divider and above Reset");
             if(status.Text!="Версия "+SettingsLayout.Version)throw new Exception("Settings footer must report the current candidate version");
             pages.SelectedIndex=1;pages.SelectedTab.ScrollControlIntoView(readForward);Application.DoEvents();
             foreach(var check in new[]{mainReply,mainAll,mainForward,readReply,readAll,readForward})

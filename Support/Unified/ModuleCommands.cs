@@ -24,7 +24,7 @@ namespace OfficeTools.Unified
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
         internal const string TickerAddin = "411b5af8d77bddab217f01f8f4ddf4ee49b3b177725a5a5ede4d542ac74eb876";
         internal const string TickerIntegrity = "5884ec1d14aaf678f6a41432a6fb9d522af295d8ee0287afe7db4f163b7a2c08";
-        internal const string AgendaExe = "e2d987d970ee3f03dd493c2f5d834611f361da35e1a91952fe2291c019f92d47";
+        internal const string AgendaExe = "6ef21e9f0dff0fd7319cc5519f7f3761e9c52e2dde32a567203e71cc3f01df29";
 
         internal static bool TreeEnabled()
         {
