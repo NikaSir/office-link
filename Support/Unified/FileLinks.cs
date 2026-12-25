@@ -51,6 +51,36 @@ namespace OfficeTools.Unified
             return Ribbon(host, AddinSettings.RibbonSettings());
         }
 
+        // A built-in group cannot have individual children removed. Replace it
+        // only after explicit user opt-out, using native Office control clones.
+        // Control identifiers: Microsoft Office Fluent UI Command Identifiers,
+        // Microsoft 365 / Current Channel, Outlook explorer and mail-read sheets.
+        private static string NativeControl(string id)
+        {
+            return "<control idMso=\""+id+"\"/>";
+        }
+
+        internal static string NativeRibbonMarkup(string host, NativeRibbonPreferences p)
+        {
+            bool explorer=host=="Microsoft.Outlook.Explorer",read=host=="Microsoft.Outlook.Mail.Read";
+            if(!explorer&&!read)return "";
+            bool reply=explorer?p.ExplorerReply:p.ReadReply;
+            bool replyAll=explorer?p.ExplorerReplyAll:p.ReadReplyAll;
+            bool forward=explorer?p.ExplorerForward:p.ReadForward;
+            if(reply&&replyAll&&forward)return "";
+            string tab=explorer?"TabMail":"TabReadMessage";
+            string group=explorer?"GroupMailRespond":"GroupRespond";
+            string controls=explorer?NativeControl("PostReply"):
+                NativeControl("VoteMenu")+NativeControl("ApproveApprovalRequest")+NativeControl("RejectApprovalRequest");
+            if(reply)controls+=NativeControl("Reply");
+            if(replyAll)controls+=NativeControl("ReplyAll");
+            if(forward)controls+=NativeControl("Forward");
+            controls+=NativeControl("ReplyWithMeeting")+NativeControl("PersonaSendIMMenu")+NativeControl("RespondActionsMenu");
+            return "<tab idMso=\""+tab+"\"><group idMso=\""+group+"\" visible=\"false\"/>"+
+                "<group id=\"OfficeToolsNativeRespond\" label=\"Ответ\" insertBeforeMso=\""+group+"\">"+
+                controls+"</group></tab>";
+        }
+
         internal static string Ribbon(string host, AddinSettings settings)
         {
             bool word = host == "Microsoft.Word.Document";
@@ -65,6 +95,8 @@ namespace OfficeTools.Unified
                 "<button id=\"OfficeToolsFolder\" label=\"Ссылка на папку\" image=\"OfficeToolsFolder\" size=\"large\" onAction=\"PasteFolderLink\"/>" : "");
             string modules = ((explorer || read) ? "<button id=\"OfficeToolsTree\" label=\"Дерево переписки\" image=\"OfficeToolsTree\" size=\"large\" onAction=\"ShowConversation\"/>" : "") +
                 (!word && settings.Agenda ? "<button id=\"OfficeToolsAgenda\" label=\"Календарь\" image=\"OfficeToolsAgenda\" size=\"large\" onAction=\"OpenAgenda\"/>" : "");
+            if (explorer || read)
+                modules += "<button id=\"OfficeToolsForward\" label=\"Переслать\" imageMso=\"Forward\" size=\"large\" onAction=\"ForwardMessage\"/>";
 #if OFFICE_TOOLS_SETTINGS
             modules += "<button id=\"OfficeToolsSettings\" label=\"Настройки\" image=\"OfficeToolsSettings\" size=\"large\" onAction=\"OpenSettings\"/>";
 #endif
@@ -72,7 +104,7 @@ namespace OfficeTools.Unified
                 "<tab id=\"OfficeToolsTab\" label=\"Office Tools\">" +
                 (read || links.Length == 0 ? "" : "<group id=\"OfficeToolsLinks\" label=\"Ссылки\">" + links + "</group>") +
                 (modules.Length == 0 ? "" : "<group id=\"OfficeToolsModules\" label=\"Office Tools\">" + modules + "</group>") +
-                "</tab></tabs></ribbon></customUI>";
+                "</tab>"+NativeRibbonMarkup(host,settings.NativeRibbon)+"</tabs></ribbon></customUI>";
         }
 
         // Shared Word/Outlook cursor handling uses the same Office Range contract.
@@ -115,10 +147,46 @@ namespace OfficeTools.Unified
                     var xml=Ribbon(host,settings);
                     if(!xml.Contains("id=\"OfficeToolsTree\"")||!xml.Contains("onAction=\"ShowConversation\""))
                         throw new Exception("Tree command missing from supported ribbon: "+host);
+                    if (!xml.Contains("id=\"OfficeToolsForward\"") || !xml.Contains("onAction=\"ForwardMessage\""))
+                        throw new Exception("Forward command missing from supported ribbon: " + host);
                 }
             }
             foreach(var host in new[]{"Microsoft.Outlook.Mail.Compose","Microsoft.Word.Document"})
-                if(Ribbon(host,new AddinSettings()).Contains("ShowConversation"))throw new Exception("Unexpected tree command: "+host);
+                {
+                    var xml = Ribbon(host, new AddinSettings());
+                    if (xml.Contains("ShowConversation") || xml.Contains("ForwardMessage"))
+                        throw new Exception("Unexpected mail reading command: " + host);
+                }
+            // Run against generated XML, including native control IDs and isolation
+            // of each Outlook ribbon. No command handler or send behavior is replaced.
+            foreach(bool explorer in new[]{true,false}){
+                string host=explorer?"Microsoft.Outlook.Explorer":"Microsoft.Outlook.Mail.Read";
+                string other=explorer?"Microsoft.Outlook.Mail.Read":"Microsoft.Outlook.Explorer";
+                string group=explorer?"GroupMailRespond":"GroupRespond";
+                for(int mask=0;mask<8;mask++){
+                    var opts=new NativeRibbonPreferences();
+                    bool reply=(mask&1)!=0, all=(mask&2)!=0, forward=(mask&4)!=0;
+                    if(explorer){opts.ExplorerReply=reply;opts.ExplorerReplyAll=all;opts.ExplorerForward=forward;}
+                    else{opts.ReadReply=reply;opts.ReadReplyAll=all;opts.ReadForward=forward;}
+                    var xml=NativeRibbonMarkup(host,opts);
+                    if(mask==7){if(xml!="")throw new Exception("Default must preserve native ribbon");}
+                    else{
+                        if(!xml.Contains("idMso=\""+group+"\" visible=\"false\"")||
+                            xml.Contains("idMso=\"Reply\"")!=reply||
+                            xml.Contains("idMso=\"ReplyAll\"")!=all||
+                            xml.Contains("idMso=\"Forward\"")!=forward||
+                            !xml.Contains("idMso=\"ReplyWithMeeting\"")||!xml.Contains("idMso=\"PersonaSendIMMenu\"")||
+                            !xml.Contains("idMso=\"RespondActionsMenu\"")||xml.Contains("onAction")||
+                            (!explorer&&(!xml.Contains("VoteMenu")||!xml.Contains("ApproveApprovalRequest")||!xml.Contains("RejectApprovalRequest")))||
+                            (explorer&&!xml.Contains("PostReply")))throw new Exception("Unexpected native ribbon selection");
+                    }
+                    if(NativeRibbonMarkup(other,opts)!=""||NativeRibbonMarkup("Microsoft.Word.Document",opts)!=""||
+                        NativeRibbonMarkup("Microsoft.Outlook.Mail.Compose",opts)!="")throw new Exception("Native settings leaked to another window");
+                    var full=Ribbon(host,new AddinSettings{NativeRibbon=opts});
+                    if(!full.Contains("OfficeToolsTab")||!full.Contains("OfficeToolsTree")||
+                        (mask!=7)!=full.Contains("OfficeToolsNativeRespond"))throw new Exception("Native ribbon integration");
+                }
+            }
             var local = FromPath(@"C:\Docs\Отчёт #1%20.docx", false, false);
             if (local.Address != @"C:\Docs\Отчёт #1%20.docx" || local.Caption != "Отчёт #1%20.docx") throw new Exception("Office hyperlink must receive original Unicode local path and caption");
             var unc = FromPath(@"\\server\share\Папка", true, false);

@@ -12,7 +12,11 @@ namespace OfficeTools.Unified
     {
         internal bool Outlook1C = true, OutlookFiles = true, Word1C = true, WordFiles = true, Tree = true, Agenda = true;
         internal string Theme = "system";
+        // Separate file: Mail Ticker and the previous stable Add-in still consume
+        // the exact eight-key settings.v2.txt contract, including Tree.
+        internal NativeRibbonPreferences NativeRibbon = new NativeRibbonPreferences();
         internal const string Version = "1";
+        internal const string TreeOrderFileName = "conversation-fields.v1.txt";
         internal const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
         internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         internal static string DirectoryPath
@@ -89,8 +93,13 @@ namespace OfficeTools.Unified
         }
         internal static AddinSettings RibbonSettings()
         {
-            try { return Read(); }
-            catch { return new AddinSettings { Outlook1C=false, OutlookFiles=false, Word1C=false, WordFiles=false, Tree=false, Agenda=false }; }
+            AddinSettings settings;
+            try { settings=Read(); }
+            catch { settings=new AddinSettings { Outlook1C=false, OutlookFiles=false, Word1C=false, WordFiles=false, Tree=false, Agenda=false }; }
+            // Never make native controls disappear due to a damaged preferences file.
+            try { settings.NativeRibbon=NativeRibbonPreferences.Parse(ReadRaw(Path.Combine(DirectoryPath,NativeRibbonPreferences.FileName))); }
+            catch { settings.NativeRibbon=new NativeRibbonPreferences(); }
+            return settings;
         }
         internal static void Require(string key)
         {
@@ -102,11 +111,8 @@ namespace OfficeTools.Unified
         }
         // Save is an optimistic transaction: cancellation never calls Save; concurrent
         // changes are detected before replacement. Prior bytes are not silently discarded.
-        internal static void Save(string path,string original,AddinSettings draft)
+        private static void WithGate(Action action)
         {
-            string serialized=Serialize(draft);
-            Parse(serialized);
-            string directory=Path.GetDirectoryName(path);
             using(var identity=WindowsIdentity.GetCurrent())
             using(var gate=new Mutex(false,@"Local\OfficeTools.Addin.Settings."+identity.User.Value))
             {
@@ -115,23 +121,74 @@ namespace OfficeTools.Unified
                 {
                     try {acquired=gate.WaitOne(3000);}catch(AbandonedMutexException){acquired=true;}
                     if(!acquired)throw new IOException("Настройки уже сохраняются в другом окне.");
-                    if(!String.Equals(ReadRaw(path),original,StringComparison.Ordinal))
-                        throw new IOException("Настройки изменились в другом окне. Откройте их повторно.");
-                    Directory.CreateDirectory(directory);
-                    string temp=Path.Combine(directory,"settings-"+Guid.NewGuid().ToString("N")+".tmp");
-                    try
-                    {
-                        using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                        {
-                            byte[] data=new UTF8Encoding(false).GetBytes(serialized);
-                            stream.Write(data,0,data.Length);stream.Flush(true);
-                        }
-                        if(original==null)File.Move(temp,path);else File.Replace(temp,path,null);
-                    }
-                    finally{if(File.Exists(temp))File.Delete(temp);}
+                    action();
                 }
                 finally{if(acquired)gate.ReleaseMutex();}
             }
+        }
+        private static void CheckOriginal(string path,string original)
+        {
+            if(!String.Equals(ReadRaw(path),original,StringComparison.Ordinal))
+                throw new IOException("Настройки изменились в другом окне. Откройте их повторно.");
+        }
+        private static void WriteRaw(string path,string oldValue,string newValue)
+        {
+            if(String.Equals(oldValue,newValue,StringComparison.Ordinal))return;
+            if(newValue==null){File.Delete(path);return;}
+            string directory=Path.GetDirectoryName(path);
+            Directory.CreateDirectory(directory);
+            string temp=Path.Combine(directory,"settings-"+Guid.NewGuid().ToString("N")+".tmp");
+            try
+            {
+                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {
+                    byte[] data=new UTF8Encoding(false).GetBytes(newValue);
+                    stream.Write(data,0,data.Length);stream.Flush(true);
+                }
+                if(oldValue==null)File.Move(temp,path);else File.Replace(temp,path,null);
+            }
+            finally{if(File.Exists(temp))File.Delete(temp);}
+        }
+        internal static void Save(string path,string original,AddinSettings draft)
+        {
+            string serialized=Serialize(draft);
+            Parse(serialized);
+            WithGate(()=>{CheckOriginal(path,original);WriteRaw(path,original,serialized);});
+        }
+        internal static void SaveWithNativeRibbon(string path,string original,string ribbonPath,string originalRibbon,AddinSettings draft,
+            string originalTreeOrder = null, string treeOrder = null)
+        {
+            if(!String.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(ribbonPath),StringComparison.OrdinalIgnoreCase)||
+               !String.Equals(Path.GetFileName(ribbonPath),NativeRibbonPreferences.FileName,StringComparison.Ordinal))
+                throw new IOException("Недопустимый путь настроек ленты.");
+            string serialized=Serialize(draft),ribbon=NativeRibbonPreferences.Serialize(draft.NativeRibbon);
+            Parse(serialized);NativeRibbonPreferences.Parse(ribbon);
+            // Do not create the optional file for an unchanged, unmodified native ribbon.
+            if(originalRibbon==null&&draft.NativeRibbon.IsDefault)ribbon=null;
+            string treePath=Path.Combine(Path.GetDirectoryName(path),TreeOrderFileName);
+            WithGate(()=>{
+                CheckOriginal(path,original);CheckOriginal(ribbonPath,originalRibbon);
+                if(treeOrder!=null)CheckOriginal(treePath,originalTreeOrder);
+                WriteRaw(path,original,serialized);
+                try
+                {
+                    WriteRaw(ribbonPath,originalRibbon,ribbon);
+                    try
+                    {
+                        if(treeOrder!=null)WriteRaw(treePath,originalTreeOrder,treeOrder);
+                    }
+                    catch
+                    {
+                        WriteRaw(ribbonPath,ribbon,originalRibbon);
+                        throw;
+                    }
+                }
+                catch{
+                    // Preserve the existing shared v2 preferences if the optional file fails.
+                    if(!String.Equals(original,serialized,StringComparison.Ordinal))WriteRaw(path,serialized,original);
+                    throw;
+                }
+            });
         }
         internal static void Check()
         {
@@ -156,7 +213,64 @@ namespace OfficeTools.Unified
                 Save(path,original,defaults);
                 bool conflict=false;try{Save(path,original,sample);}catch(IOException){conflict=true;}
                 if(!conflict||ReadRaw(path)!=Serialize(defaults))throw new Exception("Conflict handling");
+                var custom=new NativeRibbonPreferences{ExplorerReply=false,ReadForward=false};
+                var restored=NativeRibbonPreferences.Parse(NativeRibbonPreferences.Serialize(custom));
+                if(restored.ExplorerReply||restored.ReadForward||!restored.ExplorerReplyAll||!restored.ReadReply)throw new Exception("Native ribbon preference roundtrip");
+                if(!NativeRibbonPreferences.Parse(null).IsDefault)throw new Exception("Native defaults");
+                foreach(string invalid in new[]{"version=1",NativeRibbonPreferences.Serialize(custom).Replace("explorerReply=0","explorerReply=2"),NativeRibbonPreferences.Serialize(custom)+"extra=1\n"}){
+                    bool denied=false;try{NativeRibbonPreferences.Parse(invalid);}catch(InvalidDataException){denied=true;}
+                    if(!denied)throw new Exception("Unexpected native ribbon preference");
+                }
+                string shared=Path.Combine(directory,"settings.v2.txt"),native=Path.Combine(directory,NativeRibbonPreferences.FileName);
+                sample.NativeRibbon=custom;
+                SaveWithNativeRibbon(shared,null,native,null,sample);
+                if(ReadRaw(shared)!=Serialize(sample)||ReadRaw(shared).Contains("explorerReply")||ReadFromDirectory(directory).Tree)
+                    throw new Exception("Shared Ticker settings format changed");
+                if(NativeRibbonPreferences.Parse(ReadRaw(native)).ExplorerReply)throw new Exception("Native save");
+                string beforeShared=ReadRaw(shared),beforeNative=ReadRaw(native);
+                bool stale=false;try{SaveWithNativeRibbon(shared,beforeShared,native,null,defaults);}catch(IOException){stale=true;}
+                if(!stale||ReadRaw(shared)!=beforeShared||ReadRaw(native)!=beforeNative)throw new Exception("Native conflict altered shared settings");
+
             }finally{if(Directory.Exists(directory))Directory.Delete(directory,true);}
         }
     }
+
+    internal sealed class NativeRibbonPreferences
+    {
+        internal const string FileName="outlook-ribbon.v1.txt";
+        internal bool ExplorerReply=true, ExplorerReplyAll=true, ExplorerForward=true;
+        internal bool ReadReply=true, ReadReplyAll=true, ReadForward=true;
+        internal bool IsDefault {get{return ExplorerReply&&ExplorerReplyAll&&ExplorerForward&&ReadReply&&ReadReplyAll&&ReadForward;}}
+
+        private static string Flag(bool value){return value?"1":"0";}
+        internal static string Serialize(NativeRibbonPreferences s)
+        {
+            return "version=1\nexplorerReply="+Flag(s.ExplorerReply)+"\nexplorerReplyAll="+Flag(s.ExplorerReplyAll)+
+                "\nexplorerForward="+Flag(s.ExplorerForward)+"\nreadReply="+Flag(s.ReadReply)+
+                "\nreadReplyAll="+Flag(s.ReadReplyAll)+"\nreadForward="+Flag(s.ReadForward)+"\n";
+        }
+        private static bool Flag(Dictionary<string,string> values,string key)
+        {
+            string v;
+            if(values.TryGetValue(key,out v)&&(v=="1"||v=="0"))return v=="1";
+            throw new InvalidDataException("Недопустимый параметр ленты Outlook.");
+        }
+        internal static NativeRibbonPreferences Parse(string raw)
+        {
+            if(raw==null)return new NativeRibbonPreferences();
+            if(raw.Length>4096)throw new InvalidDataException("Файл настроек ленты слишком большой.");
+            var values=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(string line in raw.Replace("\r\n","\n").TrimEnd('\n').Split('\n')){
+                int i=line.IndexOf('=');
+                if(i<=0||values.ContainsKey(line.Substring(0,i)))throw new InvalidDataException("Некорректный файл настроек ленты.");
+                values.Add(line.Substring(0,i),line.Substring(i+1));
+            }
+            string version;
+            if(values.Count!=7||!values.TryGetValue("version",out version)||version!="1")throw new InvalidDataException("Неизвестная версия настроек ленты.");
+            return new NativeRibbonPreferences{
+                ExplorerReply=Flag(values,"explorerReply"),ExplorerReplyAll=Flag(values,"explorerReplyAll"),ExplorerForward=Flag(values,"explorerForward"),
+                ReadReply=Flag(values,"readReply"),ReadReplyAll=Flag(values,"readReplyAll"),ReadForward=Flag(values,"readForward")};
+        }
+    }
+
 }

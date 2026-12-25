@@ -1,3 +1,4 @@
+using OfficeTools.Unified.Tree;
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -12,8 +13,8 @@ using OfficeTools.Unified;
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.8")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyFileVersion(SettingsLayout.FileVersion)]
+[assembly: AssemblyInformationalVersion(SettingsLayout.Version)]
 
 namespace OfficeTools
 {
@@ -38,6 +39,20 @@ namespace OfficeTools
                             window.Close();
                         }
                         if(AddinSettings.ReadRaw(path)!=null || Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Cancel changed settings");
+                        string dir=Path.GetDirectoryName(path);
+                        Directory.CreateDirectory(dir);
+                        string legacyPath=Path.Combine(dir,"ticker-options.txt");
+                        const string legacy="ConversationFieldOrder=Subject,Received,Sender";
+                        File.WriteAllText(legacyPath,legacy);
+                        using(var window=new SettingsWindow(path,false,legacyPath))
+                        {
+                            window.Show();Application.DoEvents();
+                            window.VerifyTreeMigration();
+                        }
+                        var order=ConversationFields.ReadEffectiveOrder(Path.Combine(dir,ConversationFields.AddinFileName),
+                            ConversationFields.ReadSavedOrder(legacyPath));
+                        if(order[0]!=ConversationField.Received || File.ReadAllText(legacyPath)!=legacy)
+                            throw new Exception("Migrated tree order did not round-trip or modified Ticker settings.");
                     }
                     finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
                     return;
@@ -65,21 +80,43 @@ namespace OfficeTools
 
     internal sealed class SettingsWindow : NikaSWindow
     {
-        readonly string file, original;
+        readonly string file, original, ribbonFile, originalRibbon, originalTreeOrder;
+        readonly CheckedListBox treeOrder = new CheckedListBox { Name="TreeFieldOrder", AccessibleName="Порядок полей в дереве переписки",
+            CheckOnClick=true, IntegralHeight=false, Height=110, Dock=DockStyle.Fill };
+        readonly NikaSSettingsButton treeUp = new NikaSSettingsButton { Text="↑", AccessibleName="Переместить поле выше", Size=new Size(38,35) };
+        readonly NikaSSettingsButton treeDown = new NikaSSettingsButton { Text="↓", AccessibleName="Переместить поле ниже", Size=new Size(38,35) };
         readonly NikaSSettingsPages pages=new NikaSSettingsPages{Dock=DockStyle.Fill};
         readonly NikaSSettingsTabStrip tabs;
         readonly NikaSSettingsCheckBox outlook1c=Check("Ссылка 1С"),outlookFiles=Check("Ссылки на файлы и папки"),
             word1c=Check("Ссылка 1С"),wordFiles=Check("Ссылки на файлы и папки"),
             agenda=Check("Календарь Office Agenda"),tree=Check("Включить дерево переписки");
+        readonly NikaSSettingsCheckBox mainReply=Check("Ответить"),mainAll=Check("Ответить всем"),mainForward=Check("Переслать"),
+            readReply=Check("Ответить"),readAll=Check("Ответить всем"),readForward=Check("Переслать");
         readonly NikaSSettingsChoice theme=new NikaSSettingsChoice{DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(0,0,0,8),AccessibleName="Цветовой режим"};
         readonly NikaSSettingsButton save=new NikaSSettingsButton{Text="Сохранить",Name="SaveSettings",Kind=NikaSSettingsButtonKind.Primary,MinimumSize=new Size(108,36),AutoSize=true};
         readonly NikaSSettingsButton cancel=new NikaSSettingsButton{Text="Отмена",Name="CancelSettings",DialogResult=DialogResult.Cancel,MinimumSize=new Size(94,36),AutoSize=true};
-        readonly Label status=new Label{AutoSize=true,Text="Версия 1.1.0",Name="Version"};
+        readonly Label status=new Label{AutoSize=true,Text="Версия "+SettingsLayout.Version,Name="Version"};
         readonly Icon ownedIcon;
 
-        internal SettingsWindow(string path,bool remember)
+        internal SettingsWindow(string path,bool remember,string legacyTreePath=null)
         {
             file=path;original=AddinSettings.ReadRaw(path);var initial=path==AddinSettings.SettingsPath&&original==null?AddinSettings.FromLegacy(AddinSettings.ReadRaw(AddinSettings.LegacySettingsPath)):AddinSettings.Parse(original);
+            ribbonFile=Path.Combine(Path.GetDirectoryName(file),NativeRibbonPreferences.FileName);
+            originalRibbon=AddinSettings.ReadRaw(ribbonFile);
+            originalTreeOrder=AddinSettings.ReadRaw(Path.Combine(Path.GetDirectoryName(file),ConversationFields.AddinFileName));
+            if (legacyTreePath==null && path==AddinSettings.SettingsPath)
+                legacyTreePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OutlookMailTicker","options.txt");
+            var initialOrder=originalTreeOrder!=null ? ConversationFields.ParseLayout(originalTreeOrder) :
+                legacyTreePath==null ? ConversationFields.Normalize(null) : ConversationFields.ReadSavedOrder(legacyTreePath);
+            SetTreeOrder(initialOrder);
+            bool invalidRibbon=false;
+            NativeRibbonPreferences native;
+            try{native=NativeRibbonPreferences.Parse(originalRibbon);}
+            catch(InvalidDataException){native=new NativeRibbonPreferences();invalidRibbon=true;}
+            mainReply.Checked=native.ExplorerReply;mainAll.Checked=native.ExplorerReplyAll;mainForward.Checked=native.ExplorerForward;
+            readReply.Checked=native.ReadReply;readAll.Checked=native.ReadReplyAll;readForward.Checked=native.ReadForward;
+            mainReply.AccessibleName="Главное окно: Ответить";mainAll.AccessibleName="Главное окно: Ответить всем";mainForward.AccessibleName="Главное окно: Переслать";
+            readReply.AccessibleName="Окно письма: Ответить";readAll.AccessibleName="Окно письма: Ответить всем";readForward.AccessibleName="Окно письма: Переслать";
             Text="Настройки Office Tools";ownedIcon=Brand.WindowIcon();Icon=ownedIcon;
             Font=new Font("Segoe UI",10f);Size=new Size(720,500);MinimumSize=new Size(570,410);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;
@@ -89,30 +126,140 @@ namespace OfficeTools
             agenda.Checked=initial.Agenda;tree.Checked=initial.Tree;
             theme.Items.AddRange(new object[]{"Системная","Светлая","Тёмная"});
             theme.SelectedIndex=initial.Theme=="dark"?2:initial.Theme=="light"?1:0;
-            AddPage("Общее",Heading("Office Tools Add-in"),Note("Настройки общие для Word и Outlook. Изменения состава вкладки применяются после перезапуска соответствующего приложения."),
-                Note("Установка, обновление и удаление расширений выполняются отдельно через Office Launcher."));
-            AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda);
+            AddPage("Общие",Heading("Office Tools Add-in"),Note("Настройки общие для Word и Outlook. Изменения состава вкладки применяются после перезапуска соответствующего приложения."),
+                Note("Установка, обновление и удаление расширений выполняются отдельно через Office Launcher."),Heading("Внешний вид"),Note("Цветовой режим"),theme);
+            var nativeColumns=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,ColumnCount=2,Margin=new Padding(0,0,0,8)};
+            nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            nativeColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            nativeColumns.Controls.Add(Heading("Главное окно"),0,0);
+            nativeColumns.Controls.Add(Heading("Окно письма"),1,0);
+            nativeColumns.Controls.Add(mainReply,0,1);nativeColumns.Controls.Add(readReply,1,1);
+            nativeColumns.Controls.Add(mainAll,0,2);nativeColumns.Controls.Add(readAll,1,2);
+            nativeColumns.Controls.Add(mainForward,0,3);nativeColumns.Controls.Add(readForward,1,3);
+            AddPage("Outlook",Heading("Команды Outlook"),outlook1c,outlookFiles,agenda,Heading("Штатные команды ленты"),nativeColumns,
+                Note(invalidRibbon?"Настройки ленты повреждены. Показаны штатные команды; сохранение восстановит настройки.":
+                    "Изменения вступят в силу после перезапуска Outlook. Остальные команды Outlook сохранены."));
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
-                Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
-            AddPage("Оформление",Heading("Оформление NikaS"),Note("Цветовой режим"),theme);
+                Note("Включение и отключение дерева применяется после перезапуска Outlook."),
+                Heading("Порядок полей"), BuildTreeOrdering(), Note("Снимите отметку, чтобы скрыть поле. Дата и время и тема показываются всегда."));
+            var settingsTabFont=new Font("Segoe UI",12f);
+            pages.Font=settingsTabFont;
             tabs=new NikaSSettingsTabStrip(pages);
-            var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,Padding=new Padding(16,8,16,8)};
+            tabs.Disposed+=(s,e)=>settingsTabFont.Dispose();
+            var footer=new TableLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,ColumnCount=2,RowCount=2,Padding=new Padding(15,8,15,8)};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            status.Anchor=AnchorStyles.Left;footer.Controls.Add(status,0,0);
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var versionFont=new Font("Segoe UI",9f);
+            status.Font=versionFont;status.Disposed+=(s,e)=>versionFont.Dispose();
+            status.Anchor=AnchorStyles.Left;status.Padding=new Padding(3,0,3,3);
+            footer.Controls.Add(status,0,0);footer.SetColumnSpan(status,2);
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty,Anchor=AnchorStyles.Right};
-            actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,0);
+            var reset=new NikaSSettingsButton{Text="Сбросить…",Name="ResetSettings",AutoSize=true,MinimumSize=new Size(96,36)};
+            reset.Click+=(s,e)=>{
+                if (MessageBox.Show(this, "Восстановить настройки надстройки по умолчанию? Изменения вступят в силу после сохранения.",
+                    "Сброс настроек", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+                outlook1c.Checked=outlookFiles.Checked=agenda.Checked=tree.Checked=word1c.Checked=wordFiles.Checked=true;
+                mainReply.Checked=mainAll.Checked=mainForward.Checked=readReply.Checked=readAll.Checked=readForward.Checked=true;
+                theme.SelectedIndex=0;
+                SetTreeOrder(ConversationFields.Normalize(null));
+            };
+            reset.Anchor=AnchorStyles.Left;footer.Controls.Add(reset,0,1);
+            var saveFont = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Point);
+            save.Font = saveFont;
+            save.Disposed += (s, e) => saveFont.Dispose();
+            actions.Controls.Add(cancel);actions.Controls.Add(save);footer.Controls.Add(actions,1,1);
             footer.Paint+=(sender,args)=>{if(!SystemInformation.HighContrast)using(var pen=new Pen(IsDark()?DarkColors.Border:NikaSColors.Border))args.Graphics.DrawLine(pen,0,0,footer.ClientSize.Width,0);};
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
             AcceptButton=save;CancelButton=cancel;cancel.Click+=(s,e)=>Close();
             save.Click+=(s,e)=>{
-                try{AddinSettings.Save(file,original,Draft());DialogResult=DialogResult.OK;Close();}
+                try{AddinSettings.SaveWithNativeRibbon(file,original,ribbonFile,originalRibbon,Draft(),originalTreeOrder,SerializeTreeOrder());DialogResult=DialogResult.OK;Close();}
                 catch(Exception ex){MessageBox.Show(this,ex.Message,"Настройки Office Tools",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             };
             InitializeNikaSChrome();ApplyTheme();
             theme.SelectedIndexChanged+=(s,e)=>ApplyTheme();
             if(remember)RememberPlacement("settings-window.txt");
             Shown+=(s,e)=>FitWorkArea();DpiChanged+=(s,e)=>BeginInvoke((Action)FitWorkArea);
+        }
+
+        Control BuildTreeOrdering()
+        {
+            var buttons = new FlowLayoutPanel { FlowDirection=FlowDirection.TopDown, WrapContents=false,
+                AutoSize=true, Dock=DockStyle.Fill };
+            buttons.Controls.Add(treeUp);
+            buttons.Controls.Add(treeDown);
+            var row = new TableLayoutPanel { ColumnCount=2, RowCount=1, Height=110, Dock=DockStyle.Top };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.Controls.Add(treeOrder,0,0);
+            row.Controls.Add(buttons,1,0);
+            treeOrder.SelectedIndexChanged+=(s,e)=>UpdateTreeButtons();
+            treeOrder.ItemCheck+=(s,e)=>{
+                var field=((TreeField)treeOrder.Items[e.Index]).Field;
+                if(field==ConversationField.Received || field==ConversationField.Subject)
+                    e.NewValue=CheckState.Checked;
+            };
+            treeUp.Click+=(s,e)=>MoveTreeField(-1);
+            treeDown.Click+=(s,e)=>MoveTreeField(1);
+            UpdateTreeButtons();
+            return row;
+        }
+
+        void SetTreeOrder(ConversationField[] order)
+        {
+            string[] labels = { "Отправитель", "Дата и время (обязательно)", "Тема (обязательно)", "Папка" };
+            treeOrder.Items.Clear();
+            foreach (var field in ConversationFields.NormalizeLayout(order))
+            {
+                var visible=ConversationFields.VisibleField(field);
+                treeOrder.Items.Add(new TreeField(visible,labels[(int)visible]),visible==field);
+            }
+            treeOrder.SelectedIndex=0;
+        }
+
+        void UpdateTreeButtons()
+        {
+            int index=treeOrder.SelectedIndex;
+            treeUp.Enabled=index>0;
+            treeDown.Enabled=index>=0 && index<treeOrder.Items.Count-1;
+        }
+
+        void MoveTreeField(int offset)
+        {
+            int index=treeOrder.SelectedIndex, target=index+offset;
+            if(index<0 || target<0 || target>=treeOrder.Items.Count)return;
+            object field=treeOrder.Items[index];
+            bool visible=treeOrder.GetItemChecked(index);
+            treeOrder.Items.RemoveAt(index);
+            treeOrder.Items.Insert(target,field);
+            treeOrder.SetItemChecked(target,visible);
+            treeOrder.SelectedIndex=target;
+        }
+
+        string SerializeTreeOrder()
+        {
+            var values=new string[treeOrder.Items.Count];
+            for(int i=0;i<values.Length;i++)
+            {
+                var field=((TreeField)treeOrder.Items[i]).Field;
+                if(!treeOrder.GetItemChecked(i))
+                {
+                    if(field==ConversationField.Sender)field=ConversationField.HiddenSender;
+                    if(field==ConversationField.Folder)field=ConversationField.HiddenFolder;
+                }
+                values[i]=field.ToString();
+            }
+            return string.Join(",",values)+"\n";
+        }
+
+        sealed class TreeField
+        {
+            internal readonly ConversationField Field;
+            readonly string label;
+            internal TreeField(ConversationField field,string text){Field=field;label=text;}
+            public override string ToString(){return label;}
         }
 
         static NikaSSettingsCheckBox Check(string text){return new NikaSSettingsCheckBox{Text=text,AutoSize=true,Margin=new Padding(0,0,0,10),Styled=true};}
@@ -131,7 +278,9 @@ namespace OfficeTools
         }
         AddinSettings Draft(){return new AddinSettings{Outlook1C=outlook1c.Checked,OutlookFiles=outlookFiles.Checked,
             Word1C=word1c.Checked,WordFiles=wordFiles.Checked,Tree=tree.Checked,Agenda=agenda.Checked,
-            Theme=theme.SelectedIndex==2?"dark":theme.SelectedIndex==1?"light":"system"};}
+            Theme=theme.SelectedIndex==2?"dark":theme.SelectedIndex==1?"light":"system",
+            NativeRibbon=new NativeRibbonPreferences{ExplorerReply=mainReply.Checked,ExplorerReplyAll=mainAll.Checked,ExplorerForward=mainForward.Checked,
+                ReadReply=readReply.Checked,ReadReplyAll=readAll.Checked,ReadForward=readForward.Checked}};}
         bool IsDark()
         {
             if(theme.SelectedIndex==2)return true;
@@ -170,17 +319,48 @@ namespace OfficeTools
             Bounds=new Rectangle(Math.Max(area.Left,Math.Min(Left,area.Right-Math.Min(Width,area.Width))),
                 Math.Max(area.Top,Math.Min(Top,area.Bottom-Math.Min(Height,area.Height))),Math.Min(Width,area.Width),Math.Min(Height,area.Height));
         }
+        internal void VerifyTreeMigration()
+        {
+            pages.SelectedIndex=3;Application.DoEvents();
+            if(SerializeTreeOrder()!="Subject,Received,Sender,Folder\n")
+                throw new Exception("Saved Ticker order was not loaded.");
+            treeDown.PerformClick();
+            save.PerformClick();
+            if(DialogResult!=DialogResult.OK)throw new Exception("Tree order was not saved.");
+        }
+
         internal void VerifyUi(string output)
         {
-            if(pages.TabCount!=5||!outlook1c.Checked||!word1c.Checked||!tree.Checked)throw new Exception("Default controls");
-            pages.SelectedIndex=1;outlook1c.Checked=false;pages.SelectedIndex=2;wordFiles.Checked=false;
-            pages.SelectedIndex=3;tree.Checked=false;pages.SelectedIndex=4;theme.SelectedIndex=2;Application.DoEvents();
-            if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark")throw new Exception("Draft lost on navigation");
+            if(pages.TabCount!=4||!outlook1c.Checked||!word1c.Checked||!tree.Checked||!Draft().NativeRibbon.IsDefault)throw new Exception("Default controls");
+            pages.SelectedIndex=3;Application.DoEvents();
+            SetTreeOrder(ConversationFields.Parse("Subject,Sender,Received"));
+            treeDown.PerformClick();
+            if(SerializeTreeOrder()!="Sender,Subject,Received,Folder\n" || treeOrder.SelectedIndex!=1)
+                throw new Exception("Tree order editor navigation");
+            treeOrder.SetItemChecked(0,false);
+            treeOrder.SetItemChecked(2,false);
+            treeOrder.SetItemChecked(3,false);
+            treeOrder.SelectedIndex=3;
+            treeUp.PerformClick();
+            if(SerializeTreeOrder()!="HiddenSender,Subject,HiddenFolder,Received\n")
+                throw new Exception("Optional visibility must survive moving a field; time and subject are required.");
+            pages.SelectedIndex=1;outlook1c.Checked=false;
+            pages.SelectedIndex=1;mainReply.Checked=false;readForward.Checked=false;
+            pages.SelectedIndex=2;wordFiles.Checked=false;
+            pages.SelectedIndex=3;tree.Checked=false;pages.SelectedIndex=0;theme.SelectedIndex=2;Application.DoEvents();
+            if(Draft().Outlook1C||Draft().WordFiles||Draft().Tree||Draft().Theme!="dark"||Draft().NativeRibbon.ExplorerReply||
+                Draft().NativeRibbon.ReadForward||!Draft().NativeRibbon.ExplorerReplyAll||!Draft().NativeRibbon.ReadReply)throw new Exception("Draft lost on navigation");
             theme.SelectedIndex=1;Application.DoEvents();
             if(theme.Bottom+Math.Max(2,(int)Math.Round(2*DeviceDpi/96f))>theme.Parent.ClientSize.Height)
                 throw new Exception("Appearance choice must have a visible bottom border and breathing room");
-            if(status.Text!="Версия 1.1.0")throw new Exception("Settings footer must report the current candidate version");
-            pages.SelectedIndex=1;Application.DoEvents();
+            var resetButton=Controls.Find("ResetSettings",true)[0];
+            if(status.Parent!=resetButton.Parent || status.Top<=0 || status.Bottom>resetButton.Top || status.PreferredSize.Width>status.Width)
+                throw new Exception("Version must fit below divider and above Reset");
+            if(status.Text!="Версия "+SettingsLayout.Version)throw new Exception("Settings footer must report the current candidate version");
+            pages.SelectedIndex=1;pages.SelectedTab.ScrollControlIntoView(readForward);Application.DoEvents();
+            foreach(var check in new[]{mainReply,mainAll,mainForward,readReply,readAll,readForward})
+                if(!check.Visible||check.Right>check.Parent.ClientSize.Width||check.Bottom>check.Parent.ClientSize.Height)
+                    throw new Exception("Native ribbon checkbox clipped: "+check.AccessibleName);
             var header=Controls.Find("NikaSHeader",true)[0];var underlay=Controls.Find("NikaSHeaderUnderlay",true)[0];
             if(!SystemInformation.HighContrast && (!header.Visible || header.BackColor!=Color.FromArgb(255,233,168)||underlay.BackColor!=header.BackColor||underlay.Bottom!=header.Bottom||underlay.Width!=ClientSize.Width))throw new Exception("NikaS header style");
             using(var bitmap=new Bitmap(Width,Height)){
@@ -201,6 +381,7 @@ namespace OfficeTools
             }
             // DrawToBitmap of Form can show the stock frame on a headless runner; separately capture the actual heading control.
             using(var image=new Bitmap(header.Width,header.Height)){header.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));image.Save(Path.Combine(Path.GetDirectoryName(output),"Settings-Header.png"));}
+            if(save.Font.SizeInPoints != 11f || !save.Font.Bold) throw new Exception("Save must use the shared primary button font");
             if(save.Bottom>save.Parent.ClientSize.Height||!save.Visible||!cancel.Visible)throw new Exception("Footer clipped");
         }
         static bool Near(Color c, Color expected){return Math.Abs(c.R-expected.R)<=4&&Math.Abs(c.G-expected.G)<=4&&Math.Abs(c.B-expected.B)<=4;}

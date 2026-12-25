@@ -25,9 +25,31 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         $tree += @('Brand.cs','NikaSWindow.cs','NikaSPalette.cs','NikaSSettingsControls.cs','DialogPlacement.cs') | ForEach-Object { Join-Path "$PSScriptRoot/Settings" $_ }
         $tree += "/resource:$PSScriptRoot/Settings/launcher.ico,OfficeTools.Icon"
     }
-    & $roslyn /noconfig /nologo /target:library /platform:x64 /langversion:7.3 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
+    & $roslyn /noconfig /nologo /target:library /platform:x64 /langversion:7.3 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $PSScriptRoot "SettingsLayout.cs") (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
+    $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
+    if($metadata.ProductVersion -ne '1.1.1-beta012' -or $metadata.FileVersion -ne '1.1.1.12'){throw 'Unified candidate version metadata mismatch'}
+    $verifySettings=$asm.GetType('OfficeTools.Unified.ModuleCommands',$true).GetMethod('VerifySettingsAt',[Reflection.BindingFlags]'Static,NonPublic')
+    $fixtureSettings=Join-Path $out "settings-verification-$hostName"
+    New-Item $fixtureSettings -ItemType Directory -Force | Out-Null
+    foreach($name in @('OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config')){Copy-Item (Join-Path $out $name) $fixtureSettings}
+    try {
+        $null=$verifySettings.Invoke($null,@([string]$fixtureSettings))
+        foreach($name in @('OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config')){
+            $f=Join-Path $fixtureSettings $name
+            $bytes=[IO.File]::ReadAllBytes($f)
+            try{
+                [IO.File]::WriteAllBytes($f,[byte[]]@(1,2,3))
+                $denied=$false;try{$null=$verifySettings.Invoke($null,@([string]$fixtureSettings))}catch{$denied=$true}
+                if(!$denied){throw "Tampered settings payload accepted: $name"}
+                Remove-Item -LiteralPath $f
+                $denied=$false;try{$null=$verifySettings.Invoke($null,@([string]$fixtureSettings))}catch{$denied=$true}
+                if(!$denied){throw "Missing settings payload accepted: $name"}
+            }finally{[IO.File]::WriteAllBytes($f,$bytes)}
+        }
+        $null=$verifySettings.Invoke($null,@([string]$fixtureSettings))
+    }finally{Remove-Item $fixtureSettings -Recurse -Force}
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
     $connect = $asm.GetType($case[2]+'.Connect',$true)
     $prog = $connect.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
@@ -75,14 +97,18 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         $buttons = @($xml.SelectNodes("//*[local-name()='button']"))
         $expected = switch ($id) {
             'Microsoft.Word.Document' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenSettings') }
-            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
             'Microsoft.Outlook.Mail.Compose' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenAgenda','OpenSettings') }
-            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
         }
         if ((($buttons | ForEach-Object { $_.onAction }) -join ',') -ne ($expected -join ',')) { throw 'Unexpected commands' }
         if ($xml.DocumentElement.loadImage -ne "LoadImage") { throw "Every Office Tools ribbon must load its own icons" }
         foreach ($b in $buttons) {
             if (!$connect.GetMethod($b.onAction)) { throw "Missing callback" }
+            if ($b.id -eq 'OfficeToolsForward') {
+                if ($b.imageMso -ne 'Forward' -or $b.HasAttribute('image')) { throw 'Unexpected forward icon' }
+                continue
+            }
             if ($b.image -ne $b.id -or $b.HasAttribute("imageMso")) { throw "Each command needs its own image: $($b.id)" }
             $picture = $instance.LoadImage($b.image)
             if (!$picture -or ![Runtime.InteropServices.Marshal]::IsComObject($picture)) { throw "Missing COM picture: $($b.id)" }
