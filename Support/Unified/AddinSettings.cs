@@ -16,6 +16,7 @@ namespace OfficeTools.Unified
         // the exact eight-key settings.v2.txt contract, including Tree.
         internal NativeRibbonPreferences NativeRibbon = new NativeRibbonPreferences();
         internal const string Version = "1";
+        internal const string TreeOrderFileName = "conversation-fields.v1.txt";
         internal const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
         internal const string UnifiedOwner = "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         internal static string DirectoryPath
@@ -154,7 +155,8 @@ namespace OfficeTools.Unified
             Parse(serialized);
             WithGate(()=>{CheckOriginal(path,original);WriteRaw(path,original,serialized);});
         }
-        internal static void SaveWithNativeRibbon(string path,string original,string ribbonPath,string originalRibbon,AddinSettings draft)
+        internal static void SaveWithNativeRibbon(string path,string original,string ribbonPath,string originalRibbon,AddinSettings draft,
+            string originalTreeOrder = null, string treeOrder = null)
         {
             if(!String.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(ribbonPath),StringComparison.OrdinalIgnoreCase)||
                !String.Equals(Path.GetFileName(ribbonPath),NativeRibbonPreferences.FileName,StringComparison.Ordinal))
@@ -163,10 +165,24 @@ namespace OfficeTools.Unified
             Parse(serialized);NativeRibbonPreferences.Parse(ribbon);
             // Do not create the optional file for an unchanged, unmodified native ribbon.
             if(originalRibbon==null&&draft.NativeRibbon.IsDefault)ribbon=null;
+            string treePath=Path.Combine(Path.GetDirectoryName(path),TreeOrderFileName);
             WithGate(()=>{
                 CheckOriginal(path,original);CheckOriginal(ribbonPath,originalRibbon);
+                if(treeOrder!=null)CheckOriginal(treePath,originalTreeOrder);
                 WriteRaw(path,original,serialized);
-                try{WriteRaw(ribbonPath,originalRibbon,ribbon);}
+                try
+                {
+                    WriteRaw(ribbonPath,originalRibbon,ribbon);
+                    try
+                    {
+                        if(treeOrder!=null)WriteRaw(treePath,originalTreeOrder,treeOrder);
+                    }
+                    catch
+                    {
+                        WriteRaw(ribbonPath,ribbon,originalRibbon);
+                        throw;
+                    }
+                }
                 catch{
                     // Preserve the existing shared v2 preferences if the optional file fails.
                     if(!String.Equals(original,serialized,StringComparison.Ordinal))WriteRaw(path,serialized,original);

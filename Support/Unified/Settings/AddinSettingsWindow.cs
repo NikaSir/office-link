@@ -1,3 +1,4 @@
+using OfficeTools.Unified.Tree;
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -38,6 +39,20 @@ namespace OfficeTools
                             window.Close();
                         }
                         if(AddinSettings.ReadRaw(path)!=null || Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Cancel changed settings");
+                        string dir=Path.GetDirectoryName(path);
+                        Directory.CreateDirectory(dir);
+                        string legacyPath=Path.Combine(dir,"ticker-options.txt");
+                        const string legacy="ConversationFieldOrder=Subject,Received,Sender";
+                        File.WriteAllText(legacyPath,legacy);
+                        using(var window=new SettingsWindow(path,false,legacyPath))
+                        {
+                            window.Show();Application.DoEvents();
+                            window.VerifyTreeMigration();
+                        }
+                        var order=ConversationFields.ReadEffectiveOrder(Path.Combine(dir,ConversationFields.AddinFileName),
+                            ConversationFields.ReadSavedOrder(legacyPath));
+                        if(order[0]!=ConversationField.Received || File.ReadAllText(legacyPath)!=legacy)
+                            throw new Exception("Migrated tree order did not round-trip or modified Ticker settings.");
                     }
                     finally{if(Directory.Exists(Path.GetDirectoryName(path)))Directory.Delete(Path.GetDirectoryName(path),true);}
                     return;
@@ -65,7 +80,11 @@ namespace OfficeTools
 
     internal sealed class SettingsWindow : NikaSWindow
     {
-        readonly string file, original, ribbonFile, originalRibbon;
+        readonly string file, original, ribbonFile, originalRibbon, originalTreeOrder;
+        readonly ListBox treeOrder = new ListBox { Name="TreeFieldOrder", AccessibleName="Порядок полей в дереве переписки",
+            IntegralHeight=false, Height=85, Dock=DockStyle.Fill };
+        readonly NikaSSettingsButton treeUp = new NikaSSettingsButton { Text="↑", AccessibleName="Переместить поле выше", Size=new Size(38,35) };
+        readonly NikaSSettingsButton treeDown = new NikaSSettingsButton { Text="↓", AccessibleName="Переместить поле ниже", Size=new Size(38,35) };
         readonly NikaSSettingsPages pages=new NikaSSettingsPages{Dock=DockStyle.Fill};
         readonly NikaSSettingsTabStrip tabs;
         readonly NikaSSettingsCheckBox outlook1c=Check("Ссылка 1С"),outlookFiles=Check("Ссылки на файлы и папки"),
@@ -79,11 +98,17 @@ namespace OfficeTools
         readonly Label status=new Label{AutoSize=true,Text="Версия "+SettingsLayout.Version,Name="Version"};
         readonly Icon ownedIcon;
 
-        internal SettingsWindow(string path,bool remember)
+        internal SettingsWindow(string path,bool remember,string legacyTreePath=null)
         {
             file=path;original=AddinSettings.ReadRaw(path);var initial=path==AddinSettings.SettingsPath&&original==null?AddinSettings.FromLegacy(AddinSettings.ReadRaw(AddinSettings.LegacySettingsPath)):AddinSettings.Parse(original);
             ribbonFile=Path.Combine(Path.GetDirectoryName(file),NativeRibbonPreferences.FileName);
             originalRibbon=AddinSettings.ReadRaw(ribbonFile);
+            originalTreeOrder=AddinSettings.ReadRaw(Path.Combine(Path.GetDirectoryName(file),ConversationFields.AddinFileName));
+            if (legacyTreePath==null && path==AddinSettings.SettingsPath)
+                legacyTreePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OutlookMailTicker","options.txt");
+            var initialOrder=originalTreeOrder!=null ? ConversationFields.Parse(originalTreeOrder) :
+                legacyTreePath==null ? ConversationFields.Normalize(null) : ConversationFields.ReadSavedOrder(legacyTreePath);
+            SetTreeOrder(initialOrder);
             bool invalidRibbon=false;
             NativeRibbonPreferences native;
             try{native=NativeRibbonPreferences.Parse(originalRibbon);}
@@ -116,7 +141,8 @@ namespace OfficeTools
                     "Изменения вступят в силу после перезапуска Outlook. Остальные команды Outlook сохранены."));
             AddPage("Word",Heading("Команды Word"),word1c,wordFiles);
             AddPage("Дерево переписки",Heading("Дерево переписки"),tree,
-                Note("Штатная функция Outlook. После изменения перезапустите Outlook. Проверка целостности комплекта сохраняется."));
+                Note("Включение и отключение дерева применяется после перезапуска Outlook."),
+                Heading("Порядок полей"), BuildTreeOrdering(), Note("Папка отображается последней."));
             var settingsTabFont=new Font("Segoe UI",12f);
             pages.Font=settingsTabFont;
             tabs=new NikaSSettingsTabStrip(pages);
@@ -138,6 +164,7 @@ namespace OfficeTools
                 outlook1c.Checked=outlookFiles.Checked=agenda.Checked=tree.Checked=word1c.Checked=wordFiles.Checked=true;
                 mainReply.Checked=mainAll.Checked=mainForward.Checked=readReply.Checked=readAll.Checked=readForward.Checked=true;
                 theme.SelectedIndex=0;
+                SetTreeOrder(ConversationFields.Normalize(null));
             };
             reset.Anchor=AnchorStyles.Left;footer.Controls.Add(reset,0,1);
             var saveFont = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Point);
@@ -148,13 +175,71 @@ namespace OfficeTools
             Controls.Add(pages);Controls.Add(tabs);Controls.Add(footer);
             AcceptButton=save;CancelButton=cancel;cancel.Click+=(s,e)=>Close();
             save.Click+=(s,e)=>{
-                try{AddinSettings.SaveWithNativeRibbon(file,original,ribbonFile,originalRibbon,Draft());DialogResult=DialogResult.OK;Close();}
+                try{AddinSettings.SaveWithNativeRibbon(file,original,ribbonFile,originalRibbon,Draft(),originalTreeOrder,SerializeTreeOrder());DialogResult=DialogResult.OK;Close();}
                 catch(Exception ex){MessageBox.Show(this,ex.Message,"Настройки Office Tools",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             };
             InitializeNikaSChrome();ApplyTheme();
             theme.SelectedIndexChanged+=(s,e)=>ApplyTheme();
             if(remember)RememberPlacement("settings-window.txt");
             Shown+=(s,e)=>FitWorkArea();DpiChanged+=(s,e)=>BeginInvoke((Action)FitWorkArea);
+        }
+
+        Control BuildTreeOrdering()
+        {
+            var buttons = new FlowLayoutPanel { FlowDirection=FlowDirection.TopDown, WrapContents=false,
+                AutoSize=true, Dock=DockStyle.Fill };
+            buttons.Controls.Add(treeUp);
+            buttons.Controls.Add(treeDown);
+            var row = new TableLayoutPanel { ColumnCount=2, RowCount=1, Height=85, Dock=DockStyle.Top };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.Controls.Add(treeOrder,0,0);
+            row.Controls.Add(buttons,1,0);
+            treeOrder.SelectedIndexChanged+=(s,e)=>UpdateTreeButtons();
+            treeUp.Click+=(s,e)=>MoveTreeField(-1);
+            treeDown.Click+=(s,e)=>MoveTreeField(1);
+            UpdateTreeButtons();
+            return row;
+        }
+
+        void SetTreeOrder(ConversationField[] order)
+        {
+            string[] labels = { "Отправитель", "Дата и время", "Тема" };
+            treeOrder.Items.Clear();
+            foreach (var field in order) treeOrder.Items.Add(new TreeField(field,labels[(int)field]));
+            treeOrder.SelectedIndex=0;
+        }
+
+        void UpdateTreeButtons()
+        {
+            int index=treeOrder.SelectedIndex;
+            treeUp.Enabled=index>0;
+            treeDown.Enabled=index>=0 && index<treeOrder.Items.Count-1;
+        }
+
+        void MoveTreeField(int offset)
+        {
+            int index=treeOrder.SelectedIndex, target=index+offset;
+            if(index<0 || target<0 || target>=treeOrder.Items.Count)return;
+            object field=treeOrder.Items[index];
+            treeOrder.Items.RemoveAt(index);
+            treeOrder.Items.Insert(target,field);
+            treeOrder.SelectedIndex=target;
+        }
+
+        string SerializeTreeOrder()
+        {
+            var values=new string[treeOrder.Items.Count];
+            for(int i=0;i<values.Length;i++)values[i]=((TreeField)treeOrder.Items[i]).Field.ToString();
+            return string.Join(",",values)+"\n";
+        }
+
+        sealed class TreeField
+        {
+            internal readonly ConversationField Field;
+            readonly string label;
+            internal TreeField(ConversationField field,string text){Field=field;label=text;}
+            public override string ToString(){return label;}
         }
 
         static NikaSSettingsCheckBox Check(string text){return new NikaSSettingsCheckBox{Text=text,AutoSize=true,Margin=new Padding(0,0,0,10),Styled=true};}
@@ -214,9 +299,24 @@ namespace OfficeTools
             Bounds=new Rectangle(Math.Max(area.Left,Math.Min(Left,area.Right-Math.Min(Width,area.Width))),
                 Math.Max(area.Top,Math.Min(Top,area.Bottom-Math.Min(Height,area.Height))),Math.Min(Width,area.Width),Math.Min(Height,area.Height));
         }
+        internal void VerifyTreeMigration()
+        {
+            pages.SelectedIndex=3;Application.DoEvents();
+            if(SerializeTreeOrder()!="Subject,Received,Sender\n")
+                throw new Exception("Saved Ticker order was not loaded.");
+            treeDown.PerformClick();
+            save.PerformClick();
+            if(DialogResult!=DialogResult.OK)throw new Exception("Tree order was not saved.");
+        }
+
         internal void VerifyUi(string output)
         {
             if(pages.TabCount!=4||!outlook1c.Checked||!word1c.Checked||!tree.Checked||!Draft().NativeRibbon.IsDefault)throw new Exception("Default controls");
+            pages.SelectedIndex=3;Application.DoEvents();
+            SetTreeOrder(ConversationFields.Parse("Subject,Sender,Received"));
+            treeDown.PerformClick();
+            if(SerializeTreeOrder()!="Sender,Subject,Received\n" || treeOrder.SelectedIndex!=1)
+                throw new Exception("Tree order editor navigation");
             pages.SelectedIndex=1;outlook1c.Checked=false;
             pages.SelectedIndex=1;mainReply.Checked=false;readForward.Checked=false;
             pages.SelectedIndex=2;wordFiles.Checked=false;

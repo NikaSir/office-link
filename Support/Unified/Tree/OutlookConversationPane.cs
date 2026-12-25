@@ -68,9 +68,11 @@ namespace OfficeTools.Unified.Tree
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
         private readonly Timer optionsPoll = new Timer { Interval = 1000 };
         private readonly string optionsPath;
+        private readonly string addinOrderPath;
         private readonly Font unreadFont;
         private ConversationField[] fieldOrder = ConversationFields.Normalize(null);
         private DateTime? lastOptionsWrite;
+        private DateTime? lastAddinOrderWrite;
         private TreeNode menuNode;
         private string conversationStatusText;
         private ImageList icons;
@@ -178,13 +180,14 @@ namespace OfficeTools.Unified.Tree
             }
         }
 
-        public OutlookPaneControl() : this(SettingsFile.GetPath(SettingsFile.OptionsFileName))
+        public OutlookPaneControl() : this(SettingsFile.GetPath(SettingsFile.OptionsFileName), ConversationFields.AddinPath)
         {
         }
 
-        internal OutlookPaneControl(string optionsPath)
+        internal OutlookPaneControl(string optionsPath, string addinOrderPath = null)
         {
             this.optionsPath = optionsPath;
+            this.addinOrderPath = addinOrderPath;
             optionsPoll.Tick += delegate { RefreshFieldOrder(); };
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -298,9 +301,11 @@ namespace OfficeTools.Unified.Tree
             try
             {
                 DateTime stamp = File.GetLastWriteTimeUtc(optionsPath);
-                if (stamp == lastOptionsWrite)
+                DateTime? addinStamp = addinOrderPath == null ? (DateTime?)null : File.GetLastWriteTimeUtc(addinOrderPath);
+                if (stamp == lastOptionsWrite && addinStamp == lastAddinOrderWrite)
                     return;
-                next = ConversationFields.ReadSavedOrder(optionsPath);
+                next = ConversationFields.ReadEffectiveOrder(addinOrderPath, ConversationFields.ReadSavedOrder(optionsPath));
+                lastAddinOrderWrite = addinStamp;
                 lastOptionsWrite = stamp;
             }
             catch (Exception error)

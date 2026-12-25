@@ -11,6 +11,7 @@ $references=@('mscorlib','System','System.Core','System.Windows.Forms','System.D
 $sources=@(Get-ChildItem $source -Filter '*.cs'|ForEach-Object{$_.FullName})
 $sources+=Join-Path $PSScriptRoot 'AddinSettings.cs'
 $sources+=Join-Path $PSScriptRoot 'SettingsLayout.cs'
+$sources+=Join-Path $PSScriptRoot 'Tree/ConversationFields.cs'
 $sources+=Join-Path $root 'Support/Common/LinkParser.cs'
 $exe=Join-Path $Output 'OfficeToolsAddinSettings.exe'
 $icon=Join-Path $source 'launcher.ico'
