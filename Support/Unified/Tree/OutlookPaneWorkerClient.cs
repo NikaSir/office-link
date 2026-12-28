@@ -130,7 +130,7 @@ namespace OfficeTools.Unified.Tree
             if (active == null)
                 return PaneConversation.Message("Панель переписки закрыта.");
             token.ThrowIfCancellationRequested();
-            byte version=attachments?OutlookPaneProtocol.IndexedAttachmentVersion:OutlookPaneProtocol.CurrentVersion;
+            byte version=attachments ? OutlookPaneProtocol.ReceiptAttachmentVersion : OutlookPaneProtocol.ReceiptVersion;
             OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId,version);
             PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream,version);
             if (result == null)

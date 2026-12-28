@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 # Compile-only candidate, no COM or registry changes.
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $out = Join-Path $env:RUNNER_TEMP 'office-tools-addin-candidate'
@@ -25,9 +25,31 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         $tree += @('Brand.cs','NikaSWindow.cs','NikaSPalette.cs','NikaSSettingsControls.cs','DialogPlacement.cs') | ForEach-Object { Join-Path "$PSScriptRoot/Settings" $_ }
         $tree += "/resource:$PSScriptRoot/Settings/launcher.ico,OfficeTools.Icon"
     }
-    & $roslyn /noconfig /nologo /target:library /platform:x64 /langversion:7.3 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
+    & $roslyn /noconfig /nologo /target:library /platform:x64 /langversion:7.3 /define:OFFICE_TOOLS_ADDIN,OFFICE_TOOLS_SETTINGS /nostdlib+ /utf8output /codepage:65001 "/out:$dll" "/reference:$refs/mscorlib.dll" "/reference:$refs/System.dll" "/reference:$refs/System.Core.dll" "/reference:$refs/System.Windows.Forms.dll" "/reference:$refs/System.Drawing.dll" "/reference:$refs/Microsoft.CSharp.dll" $source $parser $helper $modules $settings $pin (Join-Path $PSScriptRoot "SettingsLayout.cs") (Join-Path $root "Support/Unified/RibbonIcons.cs") @tree
     if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed' }
     $asm = [Reflection.Assembly]::LoadFile($dll)
+    $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($dll)
+    if($metadata.ProductVersion -ne '1.1.1' -or $metadata.FileVersion -ne '1.1.1.15'){throw 'Unified candidate version metadata mismatch'}
+    $verifySettings=$asm.GetType('OfficeTools.Unified.ModuleCommands',$true).GetMethod('VerifySettingsAt',[Reflection.BindingFlags]'Static,NonPublic')
+    $fixtureSettings=Join-Path $out "settings-verification-$hostName"
+    New-Item $fixtureSettings -ItemType Directory -Force | Out-Null
+    foreach($name in @('OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config')){Copy-Item (Join-Path $out $name) $fixtureSettings}
+    try {
+        $null=$verifySettings.Invoke($null,@([string]$fixtureSettings))
+        foreach($name in @('OfficeToolsAddinSettings.exe','OfficeToolsAddinSettings.exe.config')){
+            $f=Join-Path $fixtureSettings $name
+            $bytes=[IO.File]::ReadAllBytes($f)
+            try{
+                [IO.File]::WriteAllBytes($f,[byte[]]@(1,2,3))
+                $denied=$false;try{$null=$verifySettings.Invoke($null,@([string]$fixtureSettings))}catch{$denied=$true}
+                if(!$denied){throw "Tampered settings payload accepted: $name"}
+                Remove-Item -LiteralPath $f
+                $denied=$false;try{$null=$verifySettings.Invoke($null,@([string]$fixtureSettings))}catch{$denied=$true}
+                if(!$denied){throw "Missing settings payload accepted: $name"}
+            }finally{[IO.File]::WriteAllBytes($f,$bytes)}
+        }
+        $null=$verifySettings.Invoke($null,@([string]$fixtureSettings))
+    }finally{Remove-Item $fixtureSettings -Recurse -Force}
     $asm.GetType($case[2]+'.Checks',$true).GetMethod('Run').Invoke($null,@())
     $connect = $asm.GetType($case[2]+'.Connect',$true)
     $prog = $connect.GetCustomAttributes([Runtime.InteropServices.ProgIdAttribute],$false)[0].Value
@@ -53,20 +75,15 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
     }
     if ($hostName -eq "Outlook") {
         $modulesType = $asm.GetType("OfficeTools.Unified.ModuleCommands",$true)
-        $prepare = $modulesType.GetMethod("AgendaStartInfo",[Reflection.BindingFlags]"Static,NonPublic")
-        if (!$prepare) { throw "Calendar launch must select the Office Tools local Desktop Runtime before starting the compact executable" }
-        $fixture = Join-Path $out "runtime-fixture"
-        $local = Join-Path $fixture "Runtime/dotnet/10.0.15-x64"
-        $app = Join-Path $fixture "Apps/Office Agenda"
-        New-Item $app, (Join-Path $local "host/fxr/10.0.15"), (Join-Path $local "shared/Microsoft.NETCore.App/10.0.15"), (Join-Path $local "shared/Microsoft.WindowsDesktop.App/10.0.15") -ItemType Directory -Force | Out-Null
-        $pe = [byte[]]::new(128); $pe[0]=0x4d; $pe[1]=0x5a; $pe[60]=64; $pe[64]=0x50; $pe[65]=0x45; $pe[68]=0x64; $pe[69]=0x86
-        foreach($file in @("dotnet.exe","host/fxr/10.0.15/hostfxr.dll","shared/Microsoft.NETCore.App/10.0.15/coreclr.dll","shared/Microsoft.WindowsDesktop.App/10.0.15/System.Windows.Forms.dll")){[IO.File]::WriteAllBytes((Join-Path $local $file),$pe)}
-        $start = $prepare.Invoke($null,@([string]$app,[string]$fixture,[string]""))
-        if ($start.UseShellExecute -or $start.EnvironmentVariables["DOTNET_ROOT"] -ne $local -or $start.EnvironmentVariables["DOTNET_ROOT_X64"]) { throw "Calendar child must use selected local Runtime and clear inherited overrides" }
-        Remove-Item $fixture -Recurse -Force
-        $rejected=$false
-        try { $null=$prepare.Invoke($null,@([string]$app,[string]$fixture,[string]"")) } catch { $rejected=$true }
-        if (!$rejected) { throw "Missing Runtime must fail before launching Agenda" }
+        # Outlook delegates to Launcher, which alone selects the Runtime.
+        if ($modulesType.GetMethod("AgendaStartInfo",[Reflection.BindingFlags]"Static,NonPublic")) { throw "Add-in must not prepare an autonomous Agenda launch" }
+        $command = $modulesType.GetMethod("ManagedConversation",[Reflection.BindingFlags]"Static,NonPublic")
+        $send = $modulesType.GetMethod("SendManagedCommand",[Reflection.BindingFlags]"Static,NonPublic")
+        if (!$command -or !$send) { throw "Managed launch command path is missing" }
+        if ($command.Invoke($null,@("AA01","abFF")) -ne "tree`nAA01`nabFF") { throw "Managed conversation request differs" }
+        $denied=$false
+        try { $null=$command.Invoke($null,@("AA01","bad argument")) } catch { $denied=$true }
+        if (!$denied) { throw "Invalid conversation request accepted" }
     }
     $instance = [Activator]::CreateInstance($connect)
     $ids = if ($hostName -eq 'Word') { @('Microsoft.Word.Document') } else { @('Microsoft.Outlook.Explorer','Microsoft.Outlook.Mail.Compose','Microsoft.Outlook.Mail.Read') }
@@ -75,14 +92,18 @@ foreach ($case in @(@('Outlook','Support/Outlook/NikaS.OfficeLinks.cs','NikaS.Of
         $buttons = @($xml.SelectNodes("//*[local-name()='button']"))
         $expected = switch ($id) {
             'Microsoft.Word.Document' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenSettings') }
-            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Explorer' { @('Paste1CLink','PasteFileLink','PasteFolderLink','ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
             'Microsoft.Outlook.Mail.Compose' { @('Paste1CLink','PasteFileLink','PasteFolderLink','OpenAgenda','OpenSettings') }
-            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','OpenSettings') }
+            'Microsoft.Outlook.Mail.Read' { @('ShowConversation','OpenAgenda','ForwardMessage','OpenSettings') }
         }
         if ((($buttons | ForEach-Object { $_.onAction }) -join ',') -ne ($expected -join ',')) { throw 'Unexpected commands' }
         if ($xml.DocumentElement.loadImage -ne "LoadImage") { throw "Every Office Tools ribbon must load its own icons" }
         foreach ($b in $buttons) {
             if (!$connect.GetMethod($b.onAction)) { throw "Missing callback" }
+            if ($b.id -eq 'OfficeToolsForward') {
+                if ($b.imageMso -ne 'Forward' -or $b.HasAttribute('image')) { throw 'Unexpected forward icon' }
+                continue
+            }
             if ($b.image -ne $b.id -or $b.HasAttribute("imageMso")) { throw "Each command needs its own image: $($b.id)" }
             $picture = $instance.LoadImage($b.image)
             if (!$picture -or ![Runtime.InteropServices.Marshal]::IsComObject($picture)) { throw "Missing COM picture: $($b.id)" }

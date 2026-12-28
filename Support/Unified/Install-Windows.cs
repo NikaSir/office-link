@@ -8,16 +8,18 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
 using Microsoft.Win32;
+using OfficeTools.Unified;
+using System.Text;
 
 [assembly: AssemblyTitle("Office Tools Add-in Setup")]
 [assembly: AssemblyProduct("Office Tools Add-in")]
 [assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.8")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyFileVersion(SettingsLayout.FileVersion)]
+[assembly: AssemblyInformationalVersion(SettingsLayout.Version)]
 
 internal static class AddinSetup {
-    const string Version = "1.1.0";
+    const string Version = SettingsLayout.Version;
     const string Owner = "OfficeToolsAddinOwner";
     const string PaneId = "{A1B3B76E-4102-4A90-9F4B-5C412C20527B}";
     const string PaneProg = "OfficeTools.Addin.Outlook.TreePane";
@@ -309,15 +311,51 @@ internal static class AddinSetup {
             VerifyFile(path,hash);
         }
     }
+    static void DeploySettings(string docs){
+        byte[] exe=Payload(SettingsLayout.Executable),config=Payload(SettingsLayout.Configuration);
+        byte[] manifest=Encoding.ASCII.GetBytes(SettingsLayout.ManifestText(Hash(exe),Hash(config)));
+        // Verify all already present files before writing missing ones. A conflicting
+        // version never overwrites existing bytes or changes the host registration.
+        string target=SettingsLayout.DirectoryFor(docs);
+        SafeDirectory(target);
+        string[] names={SettingsLayout.Executable,SettingsLayout.Configuration,SettingsLayout.Manifest};
+        byte[][] payload={exe,config,manifest};
+        for(int i=0;i<names.Length;i++){
+            string path=Path.Combine(target,names[i]);
+            if(File.Exists(path))VerifyFile(path,Hash(payload[i]));
+        }
+        Deploy(target,names,payload);
+    }
+    static void CheckSettingsDeployment(){
+        string docs=Path.Combine(Path.GetTempPath(),"OT-"+Guid.NewGuid().ToString("N").Substring(0,12));
+        try{
+            string exeHash=Hash(Payload(SettingsLayout.Executable)),configHash=Hash(Payload(SettingsLayout.Configuration));
+            string legacy=Path.Combine(docs,"Office Tools","Extensions","Settings",exeHash+"-"+configHash);
+            SafeDirectory(legacy);
+            string sentinel=Path.Combine(legacy,"previous.txt");File.WriteAllText(sentinel,"preserve");
+            string target=SettingsLayout.DirectoryFor(docs);
+            Assert(target==Path.Combine(docs,"Office Tools","Extensions","Office Tools Add-in","Settings",Version),"readable version directory");
+            DeploySettings(docs);DeploySettings(docs);
+            Assert(File.ReadAllText(sentinel)=="preserve","legacy retained");
+            Assert(File.ReadAllText(Path.Combine(target,SettingsLayout.Manifest))==SettingsLayout.ManifestText(exeHash,configHash),"audit digests");
+            foreach(string name in new[]{SettingsLayout.Executable,SettingsLayout.Configuration,SettingsLayout.Manifest}){
+                string path=Path.Combine(target,name);byte[] good=File.ReadAllBytes(path);
+                File.WriteAllBytes(path,new byte[]{1,2,3});
+                bool rejected=false;try{DeploySettings(docs);}catch(IOException){rejected=true;}
+                Assert(rejected&&File.ReadAllBytes(path).Length==3,"immutable path collision: "+name);
+                File.WriteAllBytes(path,good);
+                File.Delete(path);DeploySettings(docs);
+                Assert(Hash(File.ReadAllBytes(path))==Hash(good),"verified missing payload repaired: "+name);
+            }
+        }finally{if(Directory.Exists(docs))Directory.Delete(docs,true);}
+    }
     static string DeployHost(Host h){
         string dll=h.Prog+".dll";byte[] bytes=Payload(dll);
         string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string docs=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if(String.IsNullOrEmpty(local)||String.IsNullOrEmpty(docs))throw new IOException("Системная папка недоступна.");
         string directory=Path.Combine(local,"OfficeTools","Addin",h.Name,Hash(bytes));
-        string exe="OfficeToolsAddinSettings.exe";byte[] settings=Payload(exe),config=Payload(exe+".config");
-        string settingsDir=Path.Combine(docs,"Office Tools","Extensions","Settings",Hash(settings)+"-"+Hash(config));
-        Deploy(settingsDir,new[]{exe,exe+".config"},new[]{settings,config});
+        DeploySettings(docs);
         Deploy(directory,new[]{dll},new[]{bytes});return Path.Combine(directory,dll);
     }
     static void VerifyWorker(Host h,string dll){
@@ -415,6 +453,7 @@ internal static class AddinSetup {
 
     static void Assert(bool value,string label){if(!value)throw new Exception("Test failed: "+label);}
     static void SelfTest(){
+        CheckSettingsDeployment();
         using(var user=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64)){
             string prefix=@"Software\OfficeTools\Tests\"+Guid.NewGuid().ToString("N");
             try{using(var root=user.CreateSubKey(prefix)){
