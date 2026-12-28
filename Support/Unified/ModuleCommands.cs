@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
+using System.Security.Principal;
+using System.Globalization;
+using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,11 +24,11 @@ namespace OfficeTools.Unified
         internal const string UnifiedOwner = AddinSettings.UnifiedOwner;
         private const string Ticker = "Office Mail Ticker";
         private const string Agenda = "Office Agenda";
-        internal const string TickerExe = "103aaedbe693e3c1fe0a204f579cc91e928a939929be781d8de434ab5bcde99e";
+        internal const string TickerExe = "18e7b5f216a2dd01a6ccecc72c4749aff39c9cde69ecc33500526f9a5476d3e6";
         internal const string TickerConfig = "ce32e00b8702583f5b9254aa0589af6327b2b0ad78a1c96530c5cbb59ebcd25d";
-        internal const string TickerAddin = "d9e242d0575c87f47853f2ab2afedc76acc4078e707fb5d8fcbebd64f85b10b5";
-        internal const string TickerIntegrity = "9d0a4ddbee9380383b44f9dca237d423f2df71b88d238d2165de90b794de6344";
-        internal const string AgendaExe = "5e7fd0c1b76eadc34a13eee42dba5b87d92d3d5a93c68e510934b6f70b8b2514";
+        internal const string TickerAddin = "cd00f75d3878ccef05d6aaca700162b7cd3974046f525935c533f9e572f0688f";
+        internal const string TickerIntegrity = "22ea2ae94d50d0179bbb52b52c55f5cc6a961c858132d90e01ba418bf41f321f";
+        internal const string AgendaExe = "05ce4edc8f4308995fc94c799c3551947e3b0645b614603f741ee5e97245dc38";
 
         internal static bool TreeEnabled()
         {
@@ -85,9 +89,8 @@ namespace OfficeTools.Unified
         {
             if (!TreeEnabled())
                 throw new InputError("Дерево переписки отключено или обнаружена конфликтующая регистрация. Проверьте настройки Office Tools и расширения.");
-            string args = ConversationArguments(entry, store);
-            string directory = ModuleDirectory(Ticker);
-            Start(directory, "OfficeMailTicker.exe", args, TickerFiles());
+            VerifyTreePackage();
+            SendManagedCommand(ManagedConversation(entry,store));
         }
 
         internal static string TickerPath() { return Path.Combine(ModuleDirectory(Ticker), "OfficeMailTicker.exe"); }
@@ -121,12 +124,47 @@ namespace OfficeTools.Unified
 
         internal static void OpenAgenda()
         {
-            string directory = ModuleDirectory(Agenda);
-            string root = Directory.GetParent(directory).Parent.FullName;
-            var info = AgendaStartInfo(directory, root, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet"));
-            Start(directory, "OfficeAgenda.exe", "", new[] {
-                new[] {"OfficeAgenda.exe", AgendaExe}
-            }, info);
+            VerifyAgendaPackageAt(ModuleDirectory(Agenda));
+            SendManagedCommand("agenda");
+        }
+
+        internal static string ManagedConversation(string entry,string store)
+        {
+            ConversationArguments(entry,store); // strict MAPI validation
+            return "tree\n"+entry+"\n"+store;
+        }
+
+        // All user-facing Agenda/Ticker launches belong to Launcher. No fallback
+        // Process.Start here; the separate headless worker is still Add-in-owned.
+        internal static void SendManagedCommand(string command)
+        {
+            string name;
+            using(var user=WindowsIdentity.GetCurrent())
+            using(var current=Process.GetCurrentProcess())
+                name="OfficeTools.Launcher.Commands.v1."+user.User.Value+"."+current.SessionId.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                using(var pipe=new NamedPipeClientStream(".",name,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification))
+                {
+                    var clock=Stopwatch.StartNew();
+                    pipe.Connect(1500);
+                    byte[] data=Encoding.ASCII.GetBytes(command);
+                    if(data.Length==0||data.Length>8200)throw new IOException("Invalid managed request");
+                    byte[] packet=new byte[data.Length+4];
+                    Buffer.BlockCopy(BitConverter.GetBytes(data.Length),0,packet,0,4);
+                    Buffer.BlockCopy(data,0,packet,4,data.Length);
+                    Task write=pipe.WriteAsync(packet,0,packet.Length);
+                    if(!write.Wait(Math.Max(1,2500-(int)clock.ElapsedMilliseconds)))throw new TimeoutException();
+                    var result=new byte[1];
+                    Task<int> read=pipe.ReadAsync(result,0,1);
+                    if(!read.Wait(Math.Max(1,2500-(int)clock.ElapsedMilliseconds))||read.Result!=1||result[0]!=1)throw new IOException("Launcher did not accept the request");
+                }
+            }
+            catch(Exception ex)
+            {
+                if(!(ex is IOException)&&!(ex is TimeoutException)&&!(ex is UnauthorizedAccessException)&&!(ex is AggregateException))throw;
+                throw new InputError("Не удалось передать команду. Запустите совместимый Office Launcher и повторите.");
+            }
         }
 
 #if OFFICE_TOOLS_SETTINGS
@@ -153,82 +191,7 @@ namespace OfficeTools.Unified
             return Path.Combine(documents, "Office Tools", "Apps", module);
         }
 
-        // Same contract as Launcher RuntimeLocator: prefer the newest complete local
-        // .NET Desktop 10 x64 (10.0.15+), then the system root. Child environment only.
-        internal static ProcessStartInfo AgendaStartInfo(string directory, string root, string systemRoot)
-        {
-            string local = Path.Combine(root, "Runtime", "dotnet");
-            string chosen = null;
-            Version newest = null;
-            try
-            {
-                if (Directory.Exists(local))
-                    foreach (string candidate in Directory.GetDirectories(local))
-                    {
-                        if ((File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0) continue;
-                        Version version = InspectAgendaRuntime(candidate);
-                        if (version != null && String.Equals(Path.GetFileName(candidate), version + "-x64", StringComparison.OrdinalIgnoreCase) &&
-                            (newest == null || version > newest))
-                        { chosen = candidate; newest = version; }
-                    }
-            }
-            catch (IOException) {}
-            catch (UnauthorizedAccessException) {}
-            if (chosen == null && !String.IsNullOrEmpty(systemRoot) && InspectAgendaRuntime(systemRoot) != null)
-                chosen = systemRoot;
-            if (chosen == null) throw new InputError("Требуется .NET Desktop Runtime 10 x64 (10.0.15+). Проверьте раздел Runtime в Office Launcher.");
-            var info = new ProcessStartInfo(Path.Combine(directory, "OfficeAgenda.exe")) { WorkingDirectory=directory, UseShellExecute=false };
-            var keys = new List<string>();
-            foreach (string key in info.EnvironmentVariables.Keys)
-                if (key.StartsWith("DOTNET_ROOT", StringComparison.OrdinalIgnoreCase)) keys.Add(key);
-            foreach (string key in keys) info.EnvironmentVariables.Remove(key);
-            info.EnvironmentVariables["DOTNET_ROOT"] = chosen;
-            return info;
-        }
-
-        private static Version InspectAgendaRuntime(string root)
-        {
-            try
-            {
-                if (!X64RuntimeImage(Path.Combine(root,"dotnet.exe"))) return null;
-                string desktop = Path.Combine(root,"shared","Microsoft.WindowsDesktop.App");
-                if (!Directory.Exists(desktop)) return null;
-                Version newest = null;
-                foreach (string path in Directory.GetDirectories(desktop))
-                {
-                    Version version;
-                    if (!Version.TryParse(Path.GetFileName(path), out version) || version.Major != 10 ||
-                        version.Minor != 0 || version < new Version(10,0,15) || version.Revision != -1) continue;
-                    if (File.Exists(Path.Combine(path,"System.Windows.Forms.dll")) &&
-                        X64RuntimeImage(Path.Combine(root,"shared","Microsoft.NETCore.App",version.ToString(),"coreclr.dll")) &&
-                        X64RuntimeImage(Path.Combine(root,"host","fxr",version.ToString(),"hostfxr.dll")) &&
-                        (newest == null || version > newest)) newest=version;
-                }
-                return newest;
-            }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-        }
-
-        private static bool X64RuntimeImage(string path)
-        {
-            try
-            {
-                using (var stream=File.OpenRead(path))
-                using (var reader=new BinaryReader(stream))
-                {
-                    if (stream.Length<64 || reader.ReadUInt16()!=0x5a4d) return false;
-                    stream.Position=60; int offset=reader.ReadInt32();
-                    if (offset<0 || offset>stream.Length-6) return false;
-                    stream.Position=offset;
-                    return reader.ReadUInt32()==0x4550 && reader.ReadUInt16()==0x8664;
-                }
-            }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-        }
-
-        private static void Start(string directory, string executable, string args, string[][] files, ProcessStartInfo prepared = null)
+        private static void Start(string directory, string executable, string args, string[][] files)
         {
             var held = new List<FileStream>();
             Process process = null;
@@ -237,7 +200,7 @@ namespace OfficeTools.Unified
             {
                 foreach (string[] file in files)
                     held.Add(OpenVerified(Path.Combine(directory, file[0]), file[1]));
-                process = Process.Start(prepared ?? new ProcessStartInfo(Path.Combine(directory, executable), args)
+                process = Process.Start(new ProcessStartInfo(Path.Combine(directory, executable), args)
                 {
                     WorkingDirectory = directory,
                     UseShellExecute = false
@@ -343,7 +306,7 @@ namespace OfficeTools.Unified
                 !IsConversationItem(53, "IPM.Schedule.Meeting.Request") || IsConversationItem(43, "IPM.Notebook") ||
                 IsConversationItem(48, "IPM.Note") || IsConversationItem(26, "IPM.AppointmentFake"))
                 throw new Exception("Conversation class validation");
-            if (ConversationArguments("AA01", "abFF") != "--outlook-conversation AA01 abFF")
+            if (ManagedConversation("AA01", "abFF") != "tree\nAA01\nabFF" || ConversationArguments("AA01", "abFF") != "--outlook-conversation AA01 abFF")
                 throw new Exception("Conversation args");
             foreach (string invalid in new[] { null, "", "A", "A ", "AA --demo", new string('A', 4098) })
                 if (IsMapiId(invalid)) throw new Exception("Invalid MAPI id accepted");
