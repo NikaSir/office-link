@@ -691,6 +691,9 @@ namespace OfficeTools.Unified.Tree
                     }
                     g.DrawLines(pen, new[] { new Point(2, 7), new Point(2, 16),
                         new Point(18, 16), new Point(18, 7), new Point(10, 12), new Point(2, 7) });
+                    // Unread mail is a closed envelope, with a top edge above the V-fold.
+                    if (direction == Incoming)
+                        g.DrawLine(pen, 2, 7, 18, 7);
                 }
                 if(direction==ReadConfirmed || direction==Delivered){
                     pen.Color=confirmed;

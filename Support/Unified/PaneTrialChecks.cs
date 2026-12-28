@@ -165,6 +165,38 @@ internal static class PaneTrialChecks {
         }
         registry.Close();
     }
+    private static void VerifyUnreadEnvelope(int unreadIndex, int readIndex) {
+        Require(unreadIndex!=readIndex,"Unread and read mail must use distinct glyphs");
+        var draw=typeof(OutlookPaneControl).GetMethod("DrawMessageGlyph",BindingFlags.Static|BindingFlags.NonPublic);
+        Require(draw!=null,"Production message glyph renderer is required");
+        foreach(int dpi in new[]{96,120,144,192}) {
+            float scale=dpi/96f;
+            foreach(bool dark in new[]{false,true}) {
+                Color ink=dark?Color.White:Color.Black;
+                Color incoming=dark?Color.FromArgb(104,239,254):Color.FromArgb(35,124,158);
+                Color confirmed=dark?Color.FromArgb(93,219,145):Color.FromArgb(17,129,63);
+                using(var bitmap=new Bitmap((int)Math.Round(28*scale),(int)Math.Round(18*scale)))
+                using(var g=Graphics.FromImage(bitmap)) {
+                    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.ScaleTransform(bitmap.Width/28f,bitmap.Height/18f);
+                    draw.Invoke(null,new object[]{g,0,unreadIndex,ink,incoming,ink,confirmed});
+                    // The V-fold alone leaves these central pixels of the top edge blank.
+                    foreach(int x in new[]{8,10,12}) {
+                        int px=(int)Math.Round(x*bitmap.Width/28f);
+                        int top=(int)Math.Floor(7*bitmap.Height/18f);
+                        int bottom=(int)Math.Ceiling(7*bitmap.Height/18f);
+                        bool visible=false;
+                        for(int y=top;y<=bottom;y++) {
+                            Color pixel=bitmap.GetPixel(px,y);
+                            visible|=pixel.A>=64 && pixel.B>pixel.R && pixel.G>pixel.R;
+                        }
+                        Require(visible,"Unread envelope must have a blue continuous top edge at "+dpi+" DPI, dark="+dark+", x="+x);
+                    }
+                }
+            }
+        }
+        Console.WriteLine("Unread closed envelope: top edge at 100/125/150/200%, light and dark.");
+    }
     [STAThread] static int Main(string[] args) {
         Application.EnableVisualStyles();
         var asm=typeof(OutlookPaneControl).Assembly;
@@ -196,6 +228,10 @@ internal static class PaneTrialChecks {
             int i3=(int)imageFor.Invoke(null,new[]{msg("Письмо",outgoing)});
             Require(i0==i1&&i0==i2&&i0!=i3&&tree.ImageList.Images.Count==9,"Subject prefixes must not override direction glyphs");
             Require(new[]{i0,i1,i2,i3}.All(i=>i>=0&&i<tree.ImageList.Images.Count),"Every glyph index is rendered");
+            var unread=New(type,1,null,"AA","CC","Анна","Письмо","Входящие",new DateTime(2026,12,23),incoming,true,false,false,false,none,false);
+            int unreadIndex=(int)imageFor.Invoke(null,new[]{unread});
+            Require(unreadIndex>=0&&unreadIndex<tree.ImageList.Images.Count,"Unread glyph index is rendered");
+            VerifyUnreadEnvelope(unreadIndex,i0);
             for(int i=0;i<tree.ImageList.Images.Count;i++){
                 using(var bitmap=new Bitmap(tree.ImageList.Images[i]))bitmap.Save(System.IO.Path.Combine(args[1],"Tree-Glyph-"+i+".png"));
             }
